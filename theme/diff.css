@@ -1,0 +1,20 @@
+/* Resolve `ch` against the code font on the shadow host. */
+diffs-container {
+  font-family: var(--font-mono);
+  --diffs-font-size: calc(var(--font-size-code, 13px) * 0.92);
+  --diffs-line-height: 3.28ch;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root:not(.dark):not([data-diff-color-scheme="blue-orange"]) diffs-container {
+  --code-background: #ffffff;
+  --diffs-fg-number-override: #babbbc;
+  --diffs-fg-number-addition-override: #60665e;
+  --diffs-fg-number-deletion-override: #60665e;
+  --diff-addition: #42843f;
+  --diff-deletion: #a8314d;
+  --diffs-addition-color-override: #42843f;
+  --diffs-deletion-color-override: #a8314d;
+  --appearance-contrast-boost: 100%;
+}

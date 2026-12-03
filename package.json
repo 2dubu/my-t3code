@@ -1,0 +1,10 @@
+{
+  "name": "t3code-stone-theme",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun scripts/theme.ts build",
+    "install-theme": "bun scripts/theme.ts install",
+    "doctor": "bun scripts/theme.ts doctor"
+  }
+}

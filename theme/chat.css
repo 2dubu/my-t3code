@@ -1,0 +1,26 @@
+[data-timeline-root] {
+  zoom: 1.075;
+}
+
+*, *::before, *::after {
+  corner-shape: squircle;
+}
+
+[data-user-message-bubble] {
+  --bubble-pad-y: 0.5em;
+  padding-block: var(--bubble-pad-y);
+  corner-shape: superellipse(1.3);
+  border-radius: calc(0.5lh + var(--bubble-pad-y));
+}
+
+[data-message-role="assistant"] .chat-markdown {
+  line-height: 1.75;
+}
+
+[data-message-role="assistant"] .chat-markdown :is(p, ul, ol, blockquote, pre, .chat-markdown-table-container) {
+  margin-block: 0.9rem;
+}
+
+[data-message-role="assistant"] .chat-markdown li + li {
+  margin-top: 0.4rem;
+}
