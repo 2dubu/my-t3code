@@ -1,10 +1,10 @@
-import { copyFile, lstat, mkdir, readdir, rm } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
-const HOME = process.env.HOME ?? "";
 const OUTPUT = `${ROOT}/stone.json`;
-const INSTALLED = `${HOME}/.t3/userdata/themes/stone.json`;
+const DATA_ROOT = process.env.T3CODE_HOME ?? `${process.env.HOME}/.t3`;
+const INSTALLED = `${DATA_ROOT}/userdata/themes/stone.json`;
 
 const read = (path: string) => Bun.file(`${ROOT}/${path}`).text();
 
@@ -37,14 +37,14 @@ async function build() {
   console.log("wrote stone.json");
 }
 
-/** A copy, not a link: T3 Code leaves a symlinked theme out of its list. */
 async function install() {
   await build();
-  await mkdir(resolve(INSTALLED, ".."), { recursive: true });
-  if ((await lstat(INSTALLED).catch(() => null))?.isSymbolicLink()) await rm(INSTALLED);
-
-  await copyFile(OUTPUT, INSTALLED);
-  console.log(`copied stone.json to ${INSTALLED}`);
+  const child = Bun.spawn(["sh", `${ROOT}/apply.sh`], {
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  const exitCode = await child.exited;
+  if (exitCode !== 0) process.exit(exitCode);
 }
 
 async function doctor() {
