@@ -24,3 +24,7 @@
 [data-message-role="assistant"] .chat-markdown li + li {
   margin-top: 0.4rem;
 }
+
+[data-right-panel-tabbar] [data-active-tab] > button:first-child {
+  order: 1;
+}

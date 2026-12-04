@@ -28,7 +28,7 @@ The theme is stored outside the app and survives normal T3 updates. Internal CSS
 | --- | --- |
 | [apply.sh](apply.sh) | Install and select the theme. |
 | [theme/colors.json](theme/colors.json) | Stone light and dark colors. |
-| [theme/chat.css](theme/chat.css) | Chat styles. |
+| [theme/chat.css](theme/chat.css) | Chat and panel styles. |
 | [theme/diff.css](theme/diff.css) | Diff typography and colors. |
 | [stone.json](stone.json) | Generated theme. |
 
