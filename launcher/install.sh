@@ -4,16 +4,17 @@ set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 bundle="$HOME/Applications/My T3 Code.app"
-node=$(command -v node || true)
+. "$root/launcher/find-app.sh"
 
-if [ -z "$node" ]; then
-  echo "Node.js not found. Install it, then run this again." >&2
+app=$(find_t3_app) || {
+  echo "T3 Code is not installed in Applications." >&2
   exit 1
-fi
+}
 
 rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
-cp "/Applications/T3 Code (Beta).app/Contents/Resources/icon.icns" "$bundle/Contents/Resources/AppIcon.icns"
+cp "$app/Contents/Resources/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$app/Contents/Info.plist" | sed 's/\.icns$//').icns" \
+  "$bundle/Contents/Resources/AppIcon.icns"
 
 cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -30,10 +31,13 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-cat > "$bundle/Contents/MacOS/my-t3code" <<SCRIPT
+# The app reads the checkout's location from the config `install.sh` writes, so moving
+# the checkout only needs `install.sh` again.
+cat > "$bundle/Contents/MacOS/my-t3code" <<'SCRIPT'
 #!/bin/sh
-MY_T3CODE_NODE="$node" exec "$root/launcher/launch.sh"
+. "$HOME/.config/my-t3code/config"
+exec "$MY_T3CODE_ROOT/launcher/launch.sh"
 SCRIPT
 chmod +x "$bundle/Contents/MacOS/my-t3code"
 
-echo "Installed $bundle. Drag it to the Dock in place of T3 Code."
+echo "Installed $bundle"

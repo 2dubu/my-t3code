@@ -1,12 +1,14 @@
-import { readdir } from "node:fs/promises";
-import { resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { readFile, readdir, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = resolve(import.meta.dir, "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUTPUT = `${ROOT}/stone.json`;
 const DATA_ROOT = process.env.T3CODE_HOME ?? `${process.env.HOME}/.t3`;
 const INSTALLED = `${DATA_ROOT}/userdata/themes/stone.json`;
 
-const read = (path: string) => Bun.file(`${ROOT}/${path}`).text();
+const read = (path: string) => readFile(`${ROOT}/${path}`, "utf8");
 
 async function render() {
   const colors = JSON.parse(await read("theme/colors.json"));
@@ -33,26 +35,22 @@ function borrowedNames(css: string) {
 }
 
 async function build() {
-  await Bun.write(OUTPUT, await render());
+  await writeFile(OUTPUT, await render());
   console.log("wrote stone.json");
 }
 
 async function install() {
   await build();
-  const child = Bun.spawn(["sh", `${ROOT}/apply.sh`], {
-    stdout: "inherit",
-    stderr: "inherit",
-  });
-  const exitCode = await child.exited;
-  if (exitCode !== 0) process.exit(exitCode);
+  const { status } = spawnSync("sh", [`${ROOT}/apply.sh`], { stdio: "inherit" });
+  if (status !== 0) process.exit(status ?? 1);
 }
 
 async function doctor() {
   let healthy = true;
   const built = await render();
-  const installed = Bun.file(INSTALLED);
+  const installed = await readFile(INSTALLED, "utf8").catch(() => null);
 
-  if (!(await installed.exists()) || (await installed.text()) !== built) {
+  if (installed !== built) {
     healthy = false;
     console.log(`${INSTALLED} is missing or out of date; run \`bun run install-theme\``);
   } else {
@@ -66,7 +64,7 @@ async function doctor() {
 
   for (const app of apps) {
     // ASAR stores these assets uncompressed.
-    const bundle = Buffer.from(await Bun.file(`/Applications/${app}/Contents/Resources/app.asar`).arrayBuffer());
+    const bundle = await readFile(`/Applications/${app}/Contents/Resources/app.asar`);
     const missing = names.filter((name) => !bundle.includes(name));
 
     if (missing.length > 0) healthy = false;
@@ -84,7 +82,7 @@ const commands: Record<string, () => Promise<void>> = { build, install, doctor }
 const command = commands[process.argv[2] ?? ""];
 
 if (!command) {
-  console.error("usage: bun scripts/theme.ts <build|install|doctor>");
+  console.error("usage: node scripts/theme.ts <build|install|doctor>");
   process.exit(1);
 }
 

@@ -2,62 +2,53 @@
 
 Personal customizations for [T3 Code](https://github.com/pingdotgg/t3code): the Stone theme, plus injected features that a theme cannot reach.
 
-## Theme
+## Install
 
-Open T3 Code once, then run:
+Requires macOS, T3 Code in Applications (opened once), Node.js 22.18+, and [Raycast](https://www.raycast.com).
 
 ```sh
 gh repo clone 2dubu/my-t3code
 cd my-t3code
-./apply.sh
+./install.sh
 ```
 
-Installs and selects Stone through the T3 CLI. No build step is required. The diff uses your selected code font.
+This applies the theme, creates `~/Applications/My T3 Code.app`, and builds the Raycast extension. On a new Mac, finish with two one-time steps:
 
-The theme is stored outside the app and survives normal T3 updates.
+1. In Raycast, run **Import Extension** and select the `raycast` folder.
+2. Drag `My T3 Code.app` to the Dock in place of T3 Code.
 
-## Features
+## Raycast commands
 
-Features in `inject/features/` run inside T3 Code. Install the launcher once:
+| Command | Description |
+| --- | --- |
+| Open My T3 Code | Open T3 Code with the features injected. Offers to restart a copy opened without them. |
+| Sync My T3 Code | Pull this repository and run `install.sh` again. |
+| Doctor My T3 Code | Check the theme, the launcher, and the injection. |
 
-```sh
-./launcher/install.sh
-```
+## How it works
 
-Then open T3 Code with `~/Applications/My T3 Code.app` instead of the regular app. Drag it to the Dock in its place. To launch from [Raycast](https://www.raycast.com), add the `raycast` folder as a script directory.
+The theme is a regular T3 Code theme stored outside the app, so it survives updates.
 
-The launcher starts T3 Code with a private DevTools pipe and keeps the features injected. Feature changes reload without restarting. Logs go to `~/Library/Logs/my-t3code.log`.
-
-Opening the regular app, or restarting after an update, runs T3 Code without the features. Open the launcher again to restore them.
+Features in `inject/features/` cannot be expressed as a theme. The launcher starts T3 Code with a private DevTools pipe and keeps them injected; edits reload without a restart. Opening the regular app, or the restart after an update, runs T3 Code without them until you open My T3 Code again. Logs go to `~/Library/Logs/my-t3code.log`.
 
 ## Files
 
 | File | Description |
 | --- | --- |
+| [install.sh](install.sh) | Install everything on this Mac. |
 | [apply.sh](apply.sh) | Install and select the theme. |
-| [theme/colors.json](theme/colors.json) | Stone light and dark colors. |
-| [theme/chat.css](theme/chat.css) | Chat and panel styles. |
-| [theme/diff.css](theme/diff.css) | Diff typography and colors. |
+| [theme](theme) | Theme colors and CSS. |
 | [stone.json](stone.json) | Generated theme. |
-| [inject/run.mjs](inject/run.mjs) | Start T3 Code and inject the features. |
-| [inject/features](inject/features) | Injected features. |
+| [inject](inject) | Injector and injected features. |
 | [launcher](launcher) | Launcher app and launch script. |
-| [raycast](raycast) | Raycast script command. |
+| [raycast](raycast) | Raycast extension. |
 
 ## Edit
 
-Edit `theme/`, then build and install with [Bun](https://bun.sh):
+Edit `theme/`, then rebuild and install the theme:
 
 ```sh
-bun run install-theme
+node scripts/theme.ts install
 ```
 
 Commit the generated `stone.json` with source changes. Syntax highlighting remains controlled by T3 Code.
-
-## Check
-
-```sh
-bun run doctor
-```
-
-Checks the installed theme and CSS names in macOS app bundles. Review a diff after app updates to confirm the styles still apply.

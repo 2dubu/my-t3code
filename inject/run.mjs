@@ -1,12 +1,14 @@
 // Starts T3 Code with a private DevTools pipe and keeps `features/` injected.
 // `--detach` re-runs this script in the background and returns at once.
+// `--app` takes the app's executable; `launcher/launch.sh` finds it.
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, watch } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const APP = "/Applications/T3 Code (Beta).app/Contents/MacOS/T3 Code (Beta)";
+const appIndex = process.argv.indexOf("--app");
+const APP = appIndex > 0 ? process.argv[appIndex + 1] : "/Applications/T3 Code (Beta).app/Contents/MacOS/T3 Code (Beta)";
 const FEATURES = join(dirname(fileURLToPath(import.meta.url)), "features");
 const LOG = join(homedir(), "Library", "Logs", "my-t3code.log");
 
@@ -14,7 +16,7 @@ mkdirSync(dirname(LOG), { recursive: true });
 const log = (line) => appendFileSync(LOG, `${new Date().toISOString()} ${line}\n`);
 
 if (process.argv.includes("--detach")) {
-  spawn(process.execPath, [fileURLToPath(import.meta.url)], { detached: true, stdio: "ignore" }).unref();
+  spawn(process.execPath, [fileURLToPath(import.meta.url), "--app", APP], { detached: true, stdio: "ignore" }).unref();
   process.exit(0);
 }
 

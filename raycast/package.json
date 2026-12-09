@@ -1,0 +1,46 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "my-t3code",
+  "title": "My T3 Code",
+  "description": "Open, sync, and check my-t3code",
+  "icon": "icon.png",
+  "author": "2dubu",
+  "categories": [
+    "Developer Tools"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "open-my-t3-code",
+      "title": "Open My T3 Code",
+      "description": "Open T3 Code with my-t3code features injected",
+      "mode": "no-view"
+    },
+    {
+      "name": "sync-my-t3-code",
+      "title": "Sync My T3 Code",
+      "description": "Pull my-t3code and reinstall the theme, launcher, and this extension",
+      "mode": "no-view"
+    },
+    {
+      "name": "doctor-my-t3-code",
+      "title": "Doctor My T3 Code",
+      "description": "Check that the theme and injected features still fit T3 Code",
+      "mode": "view"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^1.85.0",
+    "@raycast/utils": "^1.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "20.8.10",
+    "@types/react": "^19.2.14",
+    "typescript": "^5.4.5"
+  },
+  "scripts": {
+    "build": "ray build -e dist -o dist",
+    "install:local": "ray build",
+    "dev": "ray develop"
+  }
+}
