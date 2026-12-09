@@ -1,26 +1,34 @@
-# t3code-stone-theme
+# my-t3code
 
-Stone for [T3 Code](https://github.com/pingdotgg/t3code),.
+Personal customizations for [T3 Code](https://github.com/pingdotgg/t3code): the Stone theme, plus injected features that a theme cannot reach.
 
-## Install
+## Theme
 
 Open T3 Code once, then run:
 
 ```sh
-gh repo clone 2dubu/t3code-stone-theme
-cd t3code-stone-theme
+gh repo clone 2dubu/my-t3code
+cd my-t3code
 ./apply.sh
 ```
 
 Installs and selects Stone through the T3 CLI. No build step is required. The diff uses your selected code font.
 
-## Update
+The theme is stored outside the app and survives normal T3 updates.
+
+## Features
+
+Features in `inject/features/` run inside T3 Code. Install the launcher once:
 
 ```sh
-git pull --ff-only && ./apply.sh
+./launcher/install.sh
 ```
 
-The theme is stored outside the app and survives normal T3 updates. Internal CSS changes may require a theme update.
+Then open T3 Code with `~/Applications/My T3 Code.app` instead of the regular app. Drag it to the Dock in its place. To launch from [Raycast](https://www.raycast.com), add the `raycast` folder as a script directory.
+
+The launcher starts T3 Code with a private DevTools pipe and keeps the features injected. Feature changes reload without restarting. Logs go to `~/Library/Logs/my-t3code.log`.
+
+Opening the regular app, or restarting after an update, runs T3 Code without the features. Open the launcher again to restore them.
 
 ## Files
 
@@ -31,6 +39,10 @@ The theme is stored outside the app and survives normal T3 updates. Internal CSS
 | [theme/chat.css](theme/chat.css) | Chat and panel styles. |
 | [theme/diff.css](theme/diff.css) | Diff typography and colors. |
 | [stone.json](stone.json) | Generated theme. |
+| [inject/run.mjs](inject/run.mjs) | Start T3 Code and inject the features. |
+| [inject/features](inject/features) | Injected features. |
+| [launcher](launcher) | Launcher app and launch script. |
+| [raycast](raycast) | Raycast script command. |
 
 ## Edit
 
@@ -48,4 +60,4 @@ Commit the generated `stone.json` with source changes. Syntax highlighting remai
 bun run doctor
 ```
 
-Checks the installed file and CSS names in macOS app bundles. Review a diff after app updates to confirm the styles still apply.
+Checks the installed theme and CSS names in macOS app bundles. Review a diff after app updates to confirm the styles still apply.
