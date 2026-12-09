@@ -16,6 +16,10 @@ setup: config
 # extension stays registered after the dev server stops, so it runs only until then.
 setup-raycast: config
 	@cd "$(ROOT)/raycast" && npm ci --no-audit --no-fund
+	@# The icon is T3 Code's own, taken from the installed app rather than kept in this repository.
+	@mkdir -p "$(ROOT)/raycast/assets" && . "$(ROOT)/launcher/find-app.sh" && app=$$(find_t3_app) && \
+	  icon=$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$$app/Contents/Info.plist") && \
+	  sips -s format png -Z 512 "$$app/Contents/Resources/$${icon%.icns}.icns" --out "$(ROOT)/raycast/assets/icon.png" >/dev/null
 	@cd "$(ROOT)/raycast" && log=$$(mktemp) && \
 	  { ./node_modules/.bin/ray develop -I > "$$log" 2>&1 & pid=$$!; \
 	    for _ in $$(seq 1 120); do \
