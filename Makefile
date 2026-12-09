@@ -10,12 +10,22 @@ setup: config
 	@"$(ROOT)/launcher/install.sh"
 	@$(MAKE) --no-print-directory setup-raycast
 	@echo
-	@echo "On a new Mac, finish with two one-time steps:"
-	@echo "  1. In Raycast, run Import Extension and select $(ROOT)/raycast."
-	@echo "  2. Drag ~/Applications/My T3 Code.app to the Dock in place of T3 Code."
+	@echo "On a new Mac, drag ~/Applications/My T3 Code.app to the Dock in place of T3 Code."
 
+# `ray develop` registers the extension with Raycast when its build finishes, and the
+# extension stays registered after the dev server stops, so it runs only until then.
 setup-raycast: config
-	@cd "$(ROOT)/raycast" && npm ci --no-audit --no-fund && npm run install:local
+	@cd "$(ROOT)/raycast" && npm ci --no-audit --no-fund
+	@cd "$(ROOT)/raycast" && log=$$(mktemp) && \
+	  { ./node_modules/.bin/ray develop -I > "$$log" 2>&1 & pid=$$!; \
+	    for _ in $$(seq 1 120); do \
+	      grep -q "built extension successfully" "$$log" && break; \
+	      kill -0 $$pid 2>/dev/null || break; \
+	      sleep 1; \
+	    done; \
+	    sleep 2; kill $$pid 2>/dev/null; wait $$pid 2>/dev/null; \
+	    if grep -q "built extension successfully" "$$log"; then rm -f "$$log"; echo "Registered the Raycast extension"; \
+	    else cat "$$log"; rm -f "$$log"; echo "Could not register the Raycast extension. Open Raycast, sign in, and run make setup-raycast again." >&2; exit 1; fi; }
 
 # The launcher app and the Raycast extension find this checkout and Node.js through this file.
 config:

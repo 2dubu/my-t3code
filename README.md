@@ -12,10 +12,7 @@ cd my-t3code
 make setup
 ```
 
-This applies the theme, creates `~/Applications/My T3 Code.app`, and installs the Raycast extension. `make setup-raycast` reinstalls only the extension. On a new Mac, finish with two one-time steps:
-
-1. In Raycast, run **Import Extension** and select the `raycast` folder.
-2. Drag `My T3 Code.app` to the Dock in place of T3 Code.
+This applies the theme, creates `~/Applications/My T3 Code.app`, and registers the Raycast extension. `make setup-raycast` reinstalls only the extension; Raycast must be running and signed in. On a new Mac, drag `My T3 Code.app` to the Dock in place of T3 Code.
 
 ## Raycast commands
 
