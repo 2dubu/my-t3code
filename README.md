@@ -4,15 +4,15 @@ Personal customizations for [T3 Code](https://github.com/pingdotgg/t3code): the 
 
 ## Install
 
-Requires macOS, T3 Code in Applications (opened once), Node.js 22.18+, and [Raycast](https://www.raycast.com).
+Requires macOS with the Xcode command line tools, T3 Code in Applications (opened once), Node.js 22.18+, and [Raycast](https://www.raycast.com).
 
 ```sh
 gh repo clone 2dubu/my-t3code
 cd my-t3code
-./install.sh
+make setup
 ```
 
-This applies the theme, creates `~/Applications/My T3 Code.app`, and builds the Raycast extension. On a new Mac, finish with two one-time steps:
+This applies the theme, creates `~/Applications/My T3 Code.app`, and installs the Raycast extension. `make setup-raycast` reinstalls only the extension. On a new Mac, finish with two one-time steps:
 
 1. In Raycast, run **Import Extension** and select the `raycast` folder.
 2. Drag `My T3 Code.app` to the Dock in place of T3 Code.
@@ -22,7 +22,7 @@ This applies the theme, creates `~/Applications/My T3 Code.app`, and builds the 
 | Command | Description |
 | --- | --- |
 | Open My T3 Code | Open T3 Code with the features injected. Offers to restart a copy opened without them. |
-| Sync My T3 Code | Pull this repository and run `install.sh` again. |
+| Sync My T3 Code | Pull this repository and run `make setup`. |
 | Doctor My T3 Code | Check the theme, the launcher, and the injection. |
 
 ## How it works
@@ -35,7 +35,7 @@ Features in `inject/features/` cannot be expressed as a theme. The launcher star
 
 | File | Description |
 | --- | --- |
-| [install.sh](install.sh) | Install everything on this Mac. |
+| [Makefile](Makefile) | `make setup` and `make setup-raycast`. |
 | [apply.sh](apply.sh) | Install and select the theme. |
 | [theme](theme) | Theme colors and CSS. |
 | [stone.json](stone.json) | Generated theme. |

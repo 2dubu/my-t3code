@@ -52,7 +52,7 @@ async function doctor() {
 
   if (installed !== built) {
     healthy = false;
-    console.log(`${INSTALLED} is missing or out of date; run \`bun run install-theme\``);
+    console.log(`${INSTALLED} is missing or out of date; run \`make setup\``);
   } else {
     console.log(`${INSTALLED} is up to date`);
   }

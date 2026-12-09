@@ -10,7 +10,7 @@ export default async function Command() {
   try {
     await run(
       "/bin/sh",
-      ["-c", '. "$HOME/.config/my-t3code/config" && cd "$MY_T3CODE_ROOT" && git pull --ff-only && ./install.sh'],
+      ["-c", '. "$HOME/.config/my-t3code/config" && cd "$MY_T3CODE_ROOT" && git pull --ff-only && make setup'],
       { env: { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ""}` } },
     );
     toast.style = Toast.Style.Success;

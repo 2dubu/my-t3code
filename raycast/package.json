@@ -19,7 +19,7 @@
     {
       "name": "sync-my-t3-code",
       "title": "Sync My T3 Code",
-      "description": "Pull my-t3code and reinstall the theme, launcher, and this extension",
+      "description": "Pull my-t3code and run make setup",
       "mode": "no-view"
     },
     {
