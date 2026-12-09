@@ -39,7 +39,8 @@ function bundle() {
     return `try {\n${source}\n} catch (error) { console.error("[my-t3code] ${name}", error); }`;
   });
 
-  return `(() => {\nwindow.__myT3code?.dispose?.();\n${parts.join("\n")}\n})();`;
+  // The app also hosts web previews in their own pages; features belong only to the app's UI.
+  return `(() => {\nif (location.protocol !== "t3code:") return;\nwindow.__myT3code?.dispose?.();\n${parts.join("\n")}\n})();`;
 }
 
 const app = spawn(APP, ["--remote-debugging-pipe"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
