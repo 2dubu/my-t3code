@@ -50,3 +50,8 @@ node scripts/theme.ts install
 ```
 
 Commit the generated `stone.json` with source changes. Syntax highlighting remains controlled by T3 Code.
+
+## Credits
+
+- The Stone colors come from the palette of [Material Stone](https://github.com/te6-in/material-stone) by te6-in.
+- The file type icons and their colors in diff headers are T3 Code's own, from its file tree ([MIT](https://github.com/pingdotgg/t3code/blob/main/LICENSE)).
