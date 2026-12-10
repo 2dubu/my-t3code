@@ -325,9 +325,12 @@ window.__myT3code.define("diff-commit-list", () => {
     section.dataset.shown = key;
     filledAt.set(section, performance.now());
     const cached = known.get(key);
-    if (cached && drawn.get(section) !== cached) render(section, cached);
-    // Rows of another thread or repository must not stay to be clicked while this one is read.
-    else section.hidden = true;
+    if (cached) {
+      if (drawn.get(section) !== cached) render(section, cached);
+    } else {
+      // Rows of another thread or repository must not stay to be clicked while this one is read.
+      section.hidden = true;
+    }
     let commits;
     try {
       ({ commits } = await core.request("commits", { threadId, repository: core.repository() }));
