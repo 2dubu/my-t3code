@@ -50,7 +50,7 @@ window.__myT3code.define("diff-header-file-name-first", () => {
     }
   `;
 
-  function decorate(root) {
+  function decorate(root, header) {
     if (!root.getElementById(STYLE_ID)) {
       const style = document.createElement("style");
       style.id = STYLE_ID;
@@ -58,8 +58,8 @@ window.__myT3code.define("diff-header-file-name-first", () => {
       root.append(style);
     }
 
-    for (const title of root.querySelectorAll("[data-diffs-header] [data-title]")) {
-      const path = title.querySelector("bdi")?.textContent;
+    for (const title of header?.querySelectorAll("[data-title]") ?? []) {
+      const path = window.__myT3code.diffFilePath(root, header);
       if (!path) continue;
 
       const slash = path.lastIndexOf("/");
@@ -72,29 +72,10 @@ window.__myT3code.define("diff-header-file-name-first", () => {
     }
   }
 
-  const observed = new WeakSet();
-  const observers = [];
-
-  function watch(host) {
-    const root = host.shadowRoot;
-    if (!root || observed.has(root)) return;
-    observed.add(root);
-    decorate(root);
-
-    // The diff re-renders headers in place, which drops the attributes set above.
-    const observer = new MutationObserver(() => decorate(root));
-    observer.observe(root, { childList: true, subtree: true, characterData: true });
-    observers.push(observer);
-  }
-
-  const scan = () => document.querySelectorAll("diffs-container").forEach(watch);
-  const pageObserver = new MutationObserver(scan);
-  pageObserver.observe(document.body, { childList: true, subtree: true });
-  scan();
+  const stopDecorating = window.__myT3code.decorateDiffs(decorate);
 
   return () => {
-    pageObserver.disconnect();
-    observers.forEach((observer) => observer.disconnect());
+    stopDecorating();
     for (const host of document.querySelectorAll("diffs-container")) {
       const root = host.shadowRoot;
       if (!root) continue;

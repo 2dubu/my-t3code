@@ -8,7 +8,8 @@ window.__myT3code.define("diff-header-file-icon", () => {
   const COLORS = {"default":"light-dark(#84848a, #adadb1)","astro":"light-dark(#a631be, #d568ea)","babel":"light-dark(#d5a910, #ffd452)","bash":"light-dark(#199f43, #5ecc71)","biome":"light-dark(#1a85d4, #69b1ff)","bootstrap":"light-dark(#693acf, #9d6afb)","browserslist":"light-dark(#d5a910, #ffd452)","bun":"light-dark(#594c5b, #79697b)","c":"light-dark(#1a85d4, #69b1ff)","cpp":"light-dark(#1a85d4, #69b1ff)","claude":"light-dark(#d47628, #ffa359)","css":"light-dark(#693acf, #9d6afb)","database":"light-dark(#a631be, #d568ea)","docker":"light-dark(#1a85d4, #69b1ff)","eslint":"light-dark(#693acf, #9d6afb)","git":"light-dark(#ff8c5b, #d5512f)","go":"light-dark(#1ca1c7, #68cdf2)","graphql":"light-dark(#d32a61, #ff678d)","html":"light-dark(#d47628, #ffa359)","image":"light-dark(#d32a61, #ff678d)","javascript":"light-dark(#d5a910, #ffd452)","json":"light-dark(#d47628, #ffa359)","markdown":"light-dark(#199f43, #5ecc71)","mcp":"light-dark(#17a5af, #64d1db)","npm":"light-dark(#d52c36, #ff6762)","oxc":"light-dark(#1ca1c7, #68cdf2)","postcss":"light-dark(#d52c36, #ff6762)","prettier":"light-dark(#17a5af, #64d1db)","python":"light-dark(#1a85d4, #69b1ff)","react":"light-dark(#1ca1c7, #68cdf2)","ruby":"light-dark(#d52c36, #ff6762)","rust":"light-dark(#d47628, #ffa359)","sass":"light-dark(#d32a61, #ff678d)","svg":"light-dark(#d47628, #ffa359)","svelte":"light-dark(#d52c36, #ff6762)","svgo":"light-dark(#199f43, #5ecc71)","swift":"light-dark(#d47628, #ffa359)","table":"light-dark(#17a5af, #64d1db)","text":"light-dark(#84848a, #adadb1)","tailwind":"light-dark(#1ca1c7, #68cdf2)","terraform":"light-dark(#693acf, #9d6afb)","typescript":"light-dark(#1a85d4, #69b1ff)","vite":"light-dark(#a631be, #d568ea)","vscode":"light-dark(#1a85d4, #69b1ff)","vue":"light-dark(#199f43, #5ecc71)","wasm":"light-dark(#693acf, #9d6afb)","webpack":"light-dark(#1a85d4, #69b1ff)","yml":"light-dark(#d52c36, #ff6762)","zig":"light-dark(#d47628, #ffa359)","zip":"light-dark(#d47628, #ffa359)"};
   const STYLE_ID = "my-t3code-diff-header-file-icon";
   const CSS = `
-    [data-diffs-header]:has([data-my-file-icon]) [data-change-icon] {
+    /* The file's icon is put right before the change icon it stands in for. */
+    [data-my-file-icon] + [data-change-icon] {
       display: none;
     }
     [data-my-file-icon] {
@@ -21,8 +22,11 @@ window.__myT3code.define("diff-header-file-icon", () => {
 
   /** Matches the file tree: an exact file name first, then extensions from the longest. */
   function tokenFor(path) {
-    const name = path.split("/").at(-1).toLowerCase();
+    const written = path.split("/").at(-1);
+    const name = written.toLowerCase();
     if (BY_FILE_NAME[name]) return BY_FILE_NAME[name];
+    // A name with no extension, such as "LICENSE", is listed among the extensions as it is written.
+    if (!written.includes(".") && BY_EXTENSION[written]) return BY_EXTENSION[written];
 
     const parts = name.split(".");
     for (let index = 1; index < parts.length; index += 1) {
@@ -45,7 +49,10 @@ window.__myT3code.define("diff-header-file-icon", () => {
     return icon;
   }
 
-  function decorate(root) {
+  // Set when a header went without its icon because the sprite was not on the page.
+  let spriteMissed = false;
+
+  function decorate(root, header = root.querySelector("[data-diffs-header]")) {
     if (!root.getElementById(STYLE_ID)) {
       const style = document.createElement("style");
       style.id = STYLE_ID;
@@ -53,58 +60,38 @@ window.__myT3code.define("diff-header-file-icon", () => {
       root.append(style);
     }
 
-    for (const header of root.querySelectorAll("[data-diffs-header]")) {
+    if (header) {
       const changeIcon = header.querySelector("[data-change-icon]");
-      const path = [...header.querySelectorAll("[data-title] bdi")].at(-1)?.textContent;
-      if (!changeIcon || !path) continue;
+      const path = window.__myT3code.diffFilePath(root, header);
+      if (!changeIcon || !path) return;
 
       const token = tokenFor(path);
       const current = header.querySelector("[data-my-file-icon]");
-      if (current?.dataset.myFileIcon === token) continue;
+      if (current?.dataset.myFileIcon === token) return;
 
       const icon = iconFor(token);
-      if (!icon) continue;
+      if (!icon) {
+        spriteMissed = true;
+        return;
+      }
       current?.remove();
       changeIcon.before(icon);
     }
   }
 
-  const observed = new WeakSet();
-  const observers = [];
+  const stopDecorating = window.__myT3code.decorateDiffs(decorate);
 
-  function watch(host) {
-    const root = host.shadowRoot;
-    if (!root || observed.has(root)) return;
-    observed.add(root);
-    decorate(root);
-
-    // Headers re-render in place, and the icon sprite may load after the diff does.
-    const observer = new MutationObserver(() => decorate(root));
-    observer.observe(root, { childList: true, subtree: true, characterData: true });
-    observers.push(observer);
-  }
-
-  // Page changes arrive in bursts while chat streams, so they are handled once per frame, and
-  // only headers still missing an icon (the sprite loaded late) are revisited.
-  let frame = 0;
-  const scan = () => {
-    frame = 0;
-    for (const host of document.querySelectorAll("diffs-container")) {
-      watch(host);
-      const root = host.shadowRoot;
-      if (root?.querySelector("[data-diffs-header]:not(:has([data-my-file-icon]))")) decorate(root);
-    }
-  };
-  const pageObserver = new MutationObserver(() => {
-    frame ||= requestAnimationFrame(scan);
+  // The icon sprite comes with the file tree, which may load after a diff does and leaves with the
+  // panel. Once it is back, the headers that went without get their icons.
+  const stopWaiting = window.__myT3code.onPageChange(() => {
+    if (!spriteMissed || document.getElementById("file-tree-builtin-default") === null) return;
+    spriteMissed = false;
+    for (const host of document.querySelectorAll("diffs-container")) if (host.shadowRoot) decorate(host.shadowRoot);
   });
-  pageObserver.observe(document.body, { childList: true, subtree: true });
-  scan();
 
   return () => {
-    cancelAnimationFrame(frame);
-    pageObserver.disconnect();
-    observers.forEach((observer) => observer.disconnect());
+    stopWaiting();
+    stopDecorating();
     for (const host of document.querySelectorAll("diffs-container")) {
       host.shadowRoot?.getElementById(STYLE_ID)?.remove();
       host.shadowRoot?.querySelectorAll("[data-my-file-icon]").forEach((icon) => icon.remove());
