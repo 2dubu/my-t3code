@@ -12,7 +12,7 @@ const read = (path: string) => readFile(`${ROOT}/${path}`, "utf8");
 
 async function render() {
   const colors = JSON.parse(await read("theme/colors.json"));
-  const css = [await read("theme/chat.css"), await read("theme/diff.css")].map((part) => part.trim()).join("\n\n");
+  const css = [await read("theme/app.css"), await read("theme/chat.css"), await read("theme/panel.css"), await read("theme/diff.css")].map((part) => part.trim()).join("\n\n");
 
   return `${JSON.stringify({ ...colors, css }, null, 2)}\n`;
 }

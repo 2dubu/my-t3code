@@ -34,7 +34,7 @@ Features in `inject/features/` cannot be expressed as a theme. The launcher star
 | --- | --- |
 | [Makefile](Makefile) | `make setup` and `make setup-raycast`. |
 | [apply.sh](apply.sh) | Install and select the theme. |
-| [theme](theme) | Theme colors and CSS. |
+| [theme](theme) | Theme colors and CSS: `app.css` for the whole app, `chat.css`, `panel.css` for the right panel's tabs, and `diff.css`. |
 | [stone.json](stone.json) | Generated theme. |
 | [inject](inject) | Injector and injected features. |
 | [launcher](launcher) | Launcher app and launch script. |

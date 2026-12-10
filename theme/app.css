@@ -1,0 +1,4 @@
+/* Corners across the whole app are squircles, not only the chat's. */
+*, *::before, *::after {
+  corner-shape: squircle;
+}

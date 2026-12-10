@@ -1,0 +1,3 @@
+[data-right-panel-tabbar] [data-active-tab] > button:first-child {
+  order: 1;
+}

@@ -2,10 +2,6 @@
   zoom: 1.075;
 }
 
-*, *::before, *::after {
-  corner-shape: squircle;
-}
-
 [data-user-message-bubble] {
   --bubble-pad-y: 0.5em;
   padding-block: var(--bubble-pad-y);
@@ -23,8 +19,4 @@
 
 [data-message-role="assistant"] .chat-markdown li + li {
   margin-top: 0.4rem;
-}
-
-[data-right-panel-tabbar] [data-active-tab] > button:first-child {
-  order: 1;
 }
