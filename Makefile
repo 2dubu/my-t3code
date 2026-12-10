@@ -1,4 +1,6 @@
-# Installs my-t3code on this Mac. Safe to run again; Sync My T3 Code does after pulling.
+# Installs my-t3code on this Mac: `setup` for the theme and the launcher app, and `setup-raycast`
+# for the Raycast extension, for those who use Raycast. Both are safe to run again. Once the
+# extension is set up, `setup` brings it up to date too, which is how Sync My T3 Code updates itself.
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 CONFIG := $(HOME)/.config/my-t3code/config
 export PATH := /opt/homebrew/bin:/usr/local/bin:$(PATH)
@@ -8,9 +10,13 @@ export PATH := /opt/homebrew/bin:/usr/local/bin:$(PATH)
 setup: config
 	@"$(ROOT)/apply.sh"
 	@"$(ROOT)/launcher/install.sh"
-	@$(MAKE) --no-print-directory setup-raycast
 	@echo
-	@echo "On a new Mac, drag ~/Applications/My T3 Code.app to the Dock in place of T3 Code."
+	@echo "Open My T3 Code from Spotlight, or drag ~/Applications/My T3 Code.app to the Dock in place of T3 Code."
+	@if [ -d "$(ROOT)/raycast/node_modules" ]; then \
+	  $(MAKE) --no-print-directory -f "$(ROOT)/Makefile" setup-raycast; \
+	else \
+	  echo "For the Raycast commands, run: make setup-raycast"; \
+	fi
 
 # `ray develop` registers the extension with Raycast when its build finishes, and the
 # extension stays registered after the dev server stops, so it runs only until then.

@@ -4,7 +4,7 @@ Personal customizations for [T3 Code](https://github.com/pingdotgg/t3code): the 
 
 ## Install
 
-Requires macOS with the Xcode command line tools, T3 Code in Applications (opened once), Node.js 22.18+, and [Raycast](https://www.raycast.com).
+Requires macOS with the Xcode command line tools, T3 Code in Applications (opened once), and Node.js 22.18+.
 
 ```sh
 gh repo clone 2dubu/my-t3code
@@ -12,14 +12,16 @@ cd my-t3code
 make setup
 ```
 
-This applies the theme, creates `~/Applications/My T3 Code.app`, and registers the Raycast extension. `make setup-raycast` reinstalls only the extension; Raycast must be running and signed in. On a new Mac, drag `My T3 Code.app` to the Dock in place of T3 Code.
+This applies the theme and creates `~/Applications/My T3 Code.app`. Open My T3 Code from Spotlight, or drag it to the Dock in place of T3 Code.
+
+For the [Raycast](https://www.raycast.com) commands below, also run `make setup-raycast`. It registers the extension; Raycast must be running and signed in.
 
 ## Raycast commands
 
 | Command | Description |
 | --- | --- |
 | Open My T3 Code | Open T3 Code with the features injected. Offers to restart a copy opened without them. |
-| Sync My T3 Code | Pull this repository and run `make setup`. |
+| Sync My T3 Code | Pull this repository and run `make setup`, which also updates these commands. |
 | Doctor My T3 Code | Check the theme, the launcher, and the injection. |
 
 ## How it works
