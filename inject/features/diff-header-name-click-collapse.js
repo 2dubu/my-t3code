@@ -1,6 +1,6 @@
-// Makes a click on a diff file's name collapse or expand the file
-// instead of opening it. The app decides by whether the click passed through the header title, so
-// the click is caught first and handed to the header's own collapse button.
+// Makes a click on a diff file's name collapse or expand the file instead of opening it. The app
+// decides by whether the click passed through the header title, so the click is caught first and
+// handed to the header's own collapse button.
 // A click marked `myT3codeOpenFile` (the open button) is let through to open the file.
 window.__myT3code.define("diff-header-name-click-collapse", () => {
   function onClick(event) {

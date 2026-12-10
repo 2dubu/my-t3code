@@ -1,5 +1,5 @@
-// Shows a diff file header as the file name followed by its folder,
-// and colors the name of an added, deleted, or renamed file. A renamed file's old path clips at its end too.
+// Shows a diff file header as the file name followed by its folder, and colors the name of an
+// added, deleted, or renamed file. A renamed file's old path clips at its end too.
 // The app opens a file from the header title's text, so the text stays as is and only hides;
 // the name and folder are drawn with pseudo-elements, which are not part of that text.
 window.__myT3code.define("diff-header-file-name-first", () => {

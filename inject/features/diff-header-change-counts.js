@@ -1,6 +1,6 @@
-// Shows a diff file's added and removed line counts side by side in the interface font,
-// and hides a count of zero. The app sets them in two fixed-width columns so they line up across
-// files, which leaves a wide gap after a short count.
+// Shows a diff file's added and removed line counts side by side in the interface font, and hides
+// a count of zero. The app sets them in two fixed-width columns so they line up across files,
+// which leaves a wide gap after a short count.
 window.__myT3code.define("diff-header-change-counts", () => {
   const STYLE_ID = "my-t3code-diff-header-change-counts";
   const GROUP = 'diffs-container > [slot="header-metadata"] > [role="group"]';

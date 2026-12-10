@@ -1,4 +1,4 @@
-// Puts each file's type icon in its diff header using the icons
+// Puts each file's type icon in its diff header, using the icons
 // T3 Code already draws in its file tree. The diff's shadow root cannot reference the page's icon
 // sprite, so each icon's shape is copied in. The tables below are copied from T3 Code's file tree
 // (byFileName, byFileExtension, and their colors); a new file type falls back to the default icon.
