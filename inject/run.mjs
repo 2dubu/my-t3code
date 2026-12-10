@@ -6,6 +6,7 @@ import { appendFileSync, mkdirSync, readFileSync, readdirSync, watch } from "nod
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Script } from "node:vm";
 
 const appIndex = process.argv.indexOf("--app");
 const APP = appIndex > 0 ? process.argv[appIndex + 1] : "/Applications/T3 Code (Beta).app/Contents/MacOS/T3 Code (Beta)";
@@ -36,6 +37,14 @@ function bundle() {
   const files = readdirSync(FEATURES).filter((name) => name.endsWith(".js")).sort();
   const parts = files.map((name) => {
     const source = readFileSync(join(FEATURES, name), "utf8");
+    // `try` catches what a file throws as it runs. A file that does not parse, such as one saved
+    // halfway through an edit, would stop the whole bundle from running, so it is left out.
+    try {
+      new Script(source, { filename: name });
+    } catch (error) {
+      log(`left out ${name}: ${error.message}`);
+      return `console.error("[my-t3code] ${name} does not parse and was left out");`;
+    }
     return `try {\n${source}\n} catch (error) { console.error("[my-t3code] ${name}", error); }`;
   });
 
@@ -74,7 +83,7 @@ async function attach(targetInfo) {
   const { result } = await send("Target.attachToTarget", { targetId: targetInfo.targetId, flatten: true });
   const sessionId = result?.sessionId;
   if (!sessionId) return log(`could not attach to ${targetInfo.url}`);
-  sessions.set(targetInfo.targetId, { sessionId, scriptId: null });
+  sessions.set(targetInfo.targetId, { sessionId, scriptId: null, refreshing: Promise.resolve() });
 
   await send("Runtime.enable", {}, sessionId);
   await send("Page.enable", {}, sessionId);
@@ -82,11 +91,18 @@ async function attach(targetInfo) {
   log(`injected into ${targetInfo.url || "new page"}`);
 }
 
-/** Re-registers the bundle for future loads and runs it in the current document. */
-async function refresh(targetId) {
+/**
+ * Re-registers the bundle for future loads and runs it in the current document. One at a time for
+ * each page: two at once would each register the bundle, and the page would then run it twice.
+ */
+function refresh(targetId) {
   const session = sessions.get(targetId);
-  if (!session) return;
+  if (!session) return Promise.resolve();
+  session.refreshing = session.refreshing.catch(() => {}).then(() => register(session));
+  return session.refreshing;
+}
 
+async function register(session) {
   if (session.scriptId) await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: session.scriptId }, session.sessionId);
   const source = await injectInto(session.sessionId);
   const added = await send(
@@ -97,27 +113,37 @@ async function refresh(targetId) {
   session.scriptId = added.result?.identifier ?? null;
 }
 
+// Decoded as a stream, so a character split between two chunks stays whole.
+fromApp.setEncoding("utf8");
 let buffer = "";
 fromApp.on("data", (chunk) => {
   buffer += chunk;
   for (let end = buffer.indexOf("\0"); end >= 0; end = buffer.indexOf("\0")) {
-    const message = JSON.parse(buffer.slice(0, end));
+    const text = buffer.slice(0, end);
     buffer = buffer.slice(end + 1);
-
-    if (message.id && pending.has(message.id)) {
-      pending.get(message.id)(message);
-      pending.delete(message.id);
-    } else if (message.method === "Target.targetCreated" && message.params.targetInfo.type === "page") {
-      attach(message.params.targetInfo).catch((error) => log(`attach error: ${error}`));
-    } else if (message.method === "Target.targetDestroyed") {
-      sessions.delete(message.params.targetId);
-    } else if (message.method === "Runtime.consoleAPICalled") {
-      // Only this project's own messages; the app's console stays out of the log.
-      const text = message.params.args.map((arg) => arg.value ?? arg.description ?? "").join(" ");
-      if (text.startsWith("[my-t3code]")) log(`${message.params.type}: ${text}`);
+    try {
+      handle(JSON.parse(text));
+    } catch (error) {
+      // One message that cannot be read or handled must not end the injector with the app still open.
+      log(`message error: ${error}`);
     }
   }
 });
+
+function handle(message) {
+  if (message.id && pending.has(message.id)) {
+    pending.get(message.id)(message);
+    pending.delete(message.id);
+  } else if (message.method === "Target.targetCreated" && message.params.targetInfo.type === "page") {
+    attach(message.params.targetInfo).catch((error) => log(`attach error: ${error}`));
+  } else if (message.method === "Target.targetDestroyed") {
+    sessions.delete(message.params.targetId);
+  } else if (message.method === "Runtime.consoleAPICalled") {
+    // Only this project's own messages; the app's console stays out of the log.
+    const text = message.params.args.map((arg) => arg.value ?? arg.description ?? "").join(" ");
+    if (text.startsWith("[my-t3code]")) log(`${message.params.type}: ${text}`);
+  }
+}
 
 let reloadTimer;
 watch(FEATURES, () => {
