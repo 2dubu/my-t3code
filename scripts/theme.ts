@@ -25,7 +25,9 @@ function borrowedNames(css: string) {
   const read = new Set([...code.matchAll(/var\(\s*(--[\w-]+)/g)].map(([, name]) => name ?? ""));
 
   return [
-    ...[...selectors.matchAll(/(?<![\w-])\.([a-zA-Z][\w-]*)/g)].map(([, name]) => name ?? ""),
+    // A class such as `@container/diff-header` is written `.\@container\/diff-header` in a selector.
+    ...[...selectors.matchAll(/(?<![\w-])\.((?:\\.|[\w-])+)/g)].map(([, name]) => (name ?? "").replace(/\\(.)/g, "$1")),
+    ...[...selectors.matchAll(/\[class[*^$~|]?="([^"]+)"\]/g)].map(([, name]) => name ?? ""),
     ...[...selectors.matchAll(/\[(data-[\w-]+)/g)].map(([, name]) => name ?? ""),
     ...(selectors.includes("diffs-container") ? ["diffs-container"] : []),
     ...[...new Set([...declared, ...read])].filter((name) => !(declared.has(name) && read.has(name))),
