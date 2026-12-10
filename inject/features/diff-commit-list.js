@@ -1,0 +1,436 @@
+// Lists the branch's commits below the diff panel's file tree.
+// The launcher's injector reads them with git; choosing one picks
+// that scope in the app's own "Diff scope" menu, opened out of sight, so the app shows its diff.
+// The app lists only its latest commits there, so an older one may not be found; the log says so.
+// The app's menus are out of sight for as long as that takes, so the search gives up soon.
+window.__myT3code.define("diff-commit-list", () => {
+  const core = window.__myT3code;
+  const STYLE_ID = "my-t3code-diff-commit-list";
+  const COLLAPSED_KEY = "my-t3code.commitListCollapsed";
+  // The app's own menus; the features' menus are menus too, and are not to be worked.
+  const APP_MENU = `[role="menu"]:not(.${core.MENU_CLASS})`;
+
+  // The app's own labels, in both languages: the features load before the app sets its language.
+  const APP = {
+    scope: ["변경 사항 범위: ", "Diff scope: "],
+    changes: ["변경 사항", "Changes"],
+    uncommitted: ["커밋되지 않음", "Uncommitted"],
+    commits: ["커밋", "Commits"],
+  };
+  const text = () =>
+    core.korean()
+      ? { title: "커밋", all: "모든 변경사항", uncommitted: "커밋되지 않은 변경사항", copied: "복사됨" }
+      : { title: "Commits", all: "All changes", uncommitted: "Uncommitted changes", copied: "Copied" };
+
+  const CHEVRON =
+    '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>';
+
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = `
+    .my-t3code-commits {
+      flex: none;
+      min-width: 0;
+      max-height: 35%;
+      overflow: auto;
+      /* Mixed from the text color so the line shows on any theme's background. */
+      border-top: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+      padding: 0 6px;
+      font: 13px var(--font-sans);
+      /* The scrollbar shows only while the list scrolls, as macOS overlay scrollbars do. */
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+    .my-t3code-commits[data-scrolling] {
+      scrollbar-color: color-mix(in srgb, var(--foreground) 22%, transparent) transparent;
+    }
+    .my-t3code-commits button {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 2px;
+      width: 100%;
+      padding: 6px 8px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: default;
+    }
+    .my-t3code-commits button[data-scope]:last-child {
+      margin-bottom: 6px;
+    }
+    .my-t3code-commits button[data-scope]:hover {
+      background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    }
+    .my-t3code-commits button[aria-current="true"] {
+      background: color-mix(in srgb, var(--foreground) 10%, transparent);
+    }
+    /* The heading stays in place while the rows scroll, and is a button with its own hover. */
+    .my-t3code-commits [data-heading] {
+      position: sticky;
+      top: 6px;
+      z-index: 1;
+      flex-direction: row;
+      align-items: center;
+      gap: 6px;
+      /* The same gap above and below, whether the rows show or not. */
+      margin: 6px 0;
+      padding: 7px 8px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    /* Covers the rows that scroll behind the heading and the gaps around it. */
+    .my-t3code-commits [data-heading]::before {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      z-index: -2;
+      background: var(--background);
+    }
+    /* The hover color sits on that cover; the heading's own background would be painted under it. */
+    .my-t3code-commits [data-heading]::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+    }
+    .my-t3code-commits [data-heading]:hover::after {
+      background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    }
+    .my-t3code-commits [data-heading] svg {
+      color: var(--muted-foreground);
+      transition: transform 120ms ease;
+    }
+    .my-t3code-commits [data-heading] [data-count] {
+      margin-left: auto;
+      font-weight: 400;
+      color: var(--muted-foreground);
+    }
+    .my-t3code-commits[data-collapsed] [data-heading] svg {
+      transform: rotate(-90deg);
+    }
+    .my-t3code-commits[data-collapsed] [data-scope] {
+      display: none;
+    }
+    .my-t3code-commits [data-subject] {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .my-t3code-commits [data-meta] {
+      font-size: 11px;
+      color: var(--muted-foreground);
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .my-t3code-commits [data-sha-copy] {
+      margin: 0 -3px;
+      padding: 0 3px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+    }
+    .my-t3code-commits [data-sha-copy]:hover {
+      background: color-mix(in srgb, var(--foreground) 10%, transparent);
+      color: var(--foreground);
+    }
+    /* The app's menu still opens while a scope is chosen from this list, just out of sight. */
+    body[${core.SILENT_MENU_ATTRIBUTE}] ${APP_MENU} {
+      opacity: 0 !important;
+      /* Unseen menus must not take the person's clicks; the clicks sent from here still arrive. */
+      pointer-events: none !important;
+    }
+  `;
+  document.head.append(style);
+
+  // Looked up in the diff toolbar only and kept, as this runs on every change to the panel.
+  let knownScopeButton = null;
+  const isScopeButton = (button) => APP.scope.some((prefix) => button.getAttribute("aria-label")?.startsWith(prefix));
+  const scopeButton = () => {
+    if (knownScopeButton?.isConnected && isScopeButton(knownScopeButton)) return knownScopeButton;
+    knownScopeButton = [...(core.diffToolbar()?.querySelectorAll("button[aria-label]") ?? [])].find(isScopeButton) ?? null;
+    return knownScopeButton;
+  };
+  /** The scope the app names now, such as "변경 사항" or a commit's subject. */
+  const currentScope = () => {
+    const label = scopeButton()?.getAttribute("aria-label") ?? "";
+    const prefix = APP.scope.find((candidate) => label.startsWith(candidate));
+    return prefix ? label.slice(prefix.length) : "";
+  };
+
+  let disposed = false;
+  const wait = (find, timeout = 3000) =>
+    new Promise((resolve, reject) => {
+      const started = performance.now();
+      (function poll() {
+        // A reload must not leave the old copy pressing menu items.
+        if (disposed) return reject(new Error("reloaded"));
+        const found = find();
+        if (found) return resolve(found);
+        if (performance.now() - started > timeout) return reject(new Error("timed out"));
+        requestAnimationFrame(poll);
+      })();
+    });
+
+  // The scope menu and its "Commits" submenu are separate popups with different slots; both are menus.
+  const menuItems = () => [...document.querySelectorAll(`${APP_MENU} [role^="menuitem"]`)];
+  const itemNamed = (names) => menuItems().find((item) => names.includes(item.textContent.trim()));
+  const press = (element) => {
+    for (const type of ["pointerdown", "pointerup"]) element.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+    element.click();
+  };
+
+  // One choice at a time: a second one would close the menu the first has open.
+  let choosing = false;
+  const NOT_LISTED = Symbol("not listed");
+  const LISTED_WAIT = 400;
+
+  /** Picks a scope in the app's menu: "changes", "uncommitted", or a commit by its SHA. */
+  async function choose(target) {
+    const button = scopeButton();
+    if (!button) return core.log("commit list: no diff scope button");
+    if (choosing) return;
+    choosing = true;
+    document.body.setAttribute(core.SILENT_MENU_ATTRIBUTE, "");
+    try {
+      press(button);
+      if (target === "changes" || target === "uncommitted") {
+        press(await wait(() => itemNamed(APP[target])));
+        return;
+      }
+      const trigger = await wait(() => itemNamed(APP.commits));
+      trigger.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+      trigger.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+      press(trigger);
+      // The app loads its commit list when the submenu opens. Each row there holds the commit's
+      // item beside its short SHA; subjects can repeat, so the SHA tells the rows apart.
+      // A row is a wrapper of its own; an item straight in the menu would match every commit there.
+      const short = target.slice(0, 7);
+      const isRow = (item) => item !== trigger && !item.parentElement.matches('[role="menu"], [role="group"]');
+      // Once the app's commits are listed, one that is not among them will not come: the wait ends
+      // a moment after the rows show, so that the app's menus are not kept out of sight for long.
+      let listedAt = null;
+      const found = await wait(() => {
+        const rows = menuItems().filter(isRow);
+        const match = rows.find((item) => item.parentElement.textContent.includes(short));
+        if (match || rows.length === 0) return match;
+        listedAt ??= performance.now();
+        return performance.now() - listedAt > LISTED_WAIT ? NOT_LISTED : null;
+      });
+      if (found === NOT_LISTED) throw new Error("not among the commits the app lists");
+      press(found);
+    } catch (error) {
+      core.log("commit list: could not choose", target, error.message);
+      // Escape only closes the menu that has focus, so it goes to every open one, innermost first.
+      for (const menu of [...document.querySelectorAll(APP_MENU)].reverse()) {
+        menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      }
+    } finally {
+      // A closing menu hands the focus back to the scope button, which then shows a focus ring
+      // although the person never touched it.
+      setTimeout(() => {
+        choosing = false;
+        document.body.removeAttribute(core.SILENT_MENU_ATTRIBUTE);
+        if (document.activeElement === button) button.blur();
+      }, 150);
+    }
+  }
+
+  /** The short SHA in a commit row, which copies the full SHA when clicked instead of choosing the commit. */
+  function shaCopy(sha) {
+    const short = sha.slice(0, 7);
+    const span = document.createElement("span");
+    span.dataset.shaCopy = "";
+    span.title = sha;
+    span.textContent = short;
+    let timer = 0;
+    span.addEventListener("click", (event) => {
+      event.stopPropagation();
+      navigator.clipboard.writeText(sha);
+      span.textContent = text().copied;
+      clearTimeout(timer);
+      timer = setTimeout(() => (span.textContent = short), 1200);
+    });
+    return span;
+  }
+
+  function row(subject, meta, onChoose) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.scope = "";
+    const title = document.createElement("span");
+    title.dataset.subject = "";
+    title.textContent = subject;
+    button.append(title);
+    if (meta) {
+      const detail = document.createElement("span");
+      detail.dataset.meta = "";
+      detail.append(...meta);
+      button.append(detail);
+    }
+    button.addEventListener("click", onChoose);
+    return button;
+  }
+
+  /**
+   * The commit the app shows now, as the short SHA it prints beside the scope button; the button
+   * itself only names the commit's subject, which can repeat.
+   */
+  const shownSha = () => {
+    for (const element of core.diffToolbar()?.querySelectorAll("a, span") ?? []) {
+      if (element.childElementCount === 0 && /^[0-9a-f]{7,40}$/.test(element.textContent.trim())) return element.textContent.trim();
+    }
+    return null;
+  };
+
+  // What each list was last marked for. The panel changes on every frame of a scroll, and the rows
+  // need another look only when the scope the app shows has changed or the rows are new.
+  const markedFor = new WeakMap();
+
+  /** Marks the row for the scope the app shows now. */
+  function markCurrent(section) {
+    const scope = currentScope();
+    const sha = shownSha();
+    const marked = `${scope}\n${sha}`;
+    if (markedFor.get(section) === marked) return;
+    markedFor.set(section, marked);
+    for (const button of section.querySelectorAll("[data-scope]")) {
+      const current = button.dataset.sha ? sha !== null && button.dataset.sha.startsWith(sha) : sha === null && (APP[button.dataset.kind]?.includes(scope) ?? false);
+      if (button.getAttribute("aria-current") !== String(current)) button.setAttribute("aria-current", String(current));
+    }
+  }
+
+  // The app rebuilds the tree column on some scope changes, which drops this list. The last
+  // commits and scroll position are kept per thread and repository, so the rebuilt list shows at once.
+  const known = new Map();
+  const scrolled = new Map();
+  // A commit made while the panel is open changes the panel, so the list is read again on such a
+  // change, but not more often than this.
+  const REFRESH_AFTER = 5000;
+  const filledAt = new WeakMap();
+  // The commits each list has drawn, so the same ones are not drawn again: new rows would take a
+  // click that began on the old ones, and the focus with them.
+  const drawn = new WeakMap();
+
+  /** What the list shows: the thread, and the repository picked in a project with several. */
+  const shownKey = (threadId) => `${threadId}|${core.repository() ?? ""}`;
+
+  async function fill(section, threadId) {
+    const key = shownKey(threadId);
+    section.dataset.shown = key;
+    filledAt.set(section, performance.now());
+    const cached = known.get(key);
+    if (cached && drawn.get(section) !== cached) render(section, cached);
+    // Rows of another thread or repository must not stay to be clicked while this one is read.
+    else section.hidden = true;
+    let commits;
+    try {
+      ({ commits } = await core.request("commits", { threadId, repository: core.repository() }));
+    } catch (error) {
+      core.log("commit list:", error.message);
+      if (!cached) section.hidden = true;
+      return;
+    }
+    if (section.dataset.shown !== key) return;
+    if (cached && JSON.stringify(commits) === JSON.stringify(cached)) return;
+    known.set(key, commits);
+    render(section, commits);
+  }
+
+  function render(section, commits) {
+    const labels = text();
+    drawn.set(section, commits);
+    markedFor.delete(section);
+    section.hidden = false;
+    section.querySelector("[data-title]").textContent = labels.title;
+    section.querySelector("[data-count]").textContent = String(commits.length);
+    section.querySelectorAll("[data-scope]").forEach((button) => button.remove());
+
+    const scopeRow = (label, kind) => {
+      const button = row(label, null, () => pick(section, button, kind));
+      button.dataset.kind = kind;
+      return button;
+    };
+    section.append(scopeRow(labels.all, "changes"), scopeRow(labels.uncommitted, "uncommitted"));
+    for (const commit of commits) {
+      const meta = [shaCopy(commit.sha), ` · ${commit.author} · ${core.relativeTime(commit.time)}`];
+      const button = row(commit.subject, meta, () => pick(section, button, commit.sha));
+      button.dataset.sha = commit.sha;
+      section.append(button);
+    }
+    markCurrent(section);
+    section.scrollTop = scrolled.get(section.dataset.shown) ?? 0;
+  }
+
+  /** Choosing the scope already shown would toggle the app back to all changes, so it is skipped. */
+  function pick(section, button, target) {
+    if (button.getAttribute("aria-current") === "true") return;
+    choose(target).then(() => {
+      markCurrent(section);
+      // Between two commits with the same subject the app changes only the SHA it prints, in
+      // place, which the page's observer does not report; the mark is looked at once more.
+      setTimeout(() => !disposed && markCurrent(section), 400);
+    });
+  }
+
+  function ensure(aside) {
+    const threadId = core.threadId();
+    let section = aside.querySelector(".my-t3code-commits");
+    if (section && section.dataset.shown === shownKey(threadId)) {
+      markCurrent(section);
+      if (performance.now() - (filledAt.get(section) ?? 0) > REFRESH_AFTER) fill(section, threadId);
+      return;
+    }
+
+    if (!section) {
+      section = document.createElement("div");
+      section.className = "my-t3code-commits";
+      section.hidden = true;
+      try {
+        section.toggleAttribute("data-collapsed", localStorage.getItem(COLLAPSED_KEY) === "true");
+      } catch {}
+      const heading = document.createElement("button");
+      heading.type = "button";
+      heading.dataset.heading = "";
+      heading.innerHTML = `${CHEVRON}<span data-title></span><span data-count></span>`;
+      heading.addEventListener("click", () => {
+        const collapsed = !section.hasAttribute("data-collapsed");
+        section.toggleAttribute("data-collapsed", collapsed);
+        try {
+          localStorage.setItem(COLLAPSED_KEY, String(collapsed));
+        } catch {}
+      });
+      section.append(heading);
+      let scrollTimer = 0;
+      section.addEventListener("scroll", () => {
+        scrolled.set(section.dataset.shown, section.scrollTop);
+        if (!section.hasAttribute("data-scrolling")) section.setAttribute("data-scrolling", "");
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => section.removeAttribute("data-scrolling"), 800);
+      });
+      const column = [...aside.children].find((child) => child.getAttribute("role") !== "separator") ?? aside;
+      column.append(section);
+    }
+    if (threadId) fill(section, threadId);
+  }
+
+  const scan = () => {
+    const aside = core.diffTree();
+    if (aside?.querySelector("file-tree-container")) ensure(aside);
+  };
+  const stopWatching = core.onPageChange(scan);
+  scan();
+
+  return () => {
+    disposed = true;
+    stopWatching();
+    style.remove();
+    document.body.removeAttribute(core.SILENT_MENU_ATTRIBUTE);
+    document.querySelectorAll(".my-t3code-commits").forEach((section) => section.remove());
+  };
+});
