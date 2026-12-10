@@ -18,3 +18,63 @@ diffs-container {
   --diffs-deletion-color-override: #a8314d;
   --appearance-contrast-boost: 100%;
 }
+
+/* The line under the diff toolbar moves to the top of the files, past the gap between them. It is
+   mixed from the text color, as the Stone border color is close to the background. */
+.\@container\/diff-header {
+  border-bottom-width: 0;
+}
+
+/* Under the right panel's tab strip the toolbar is a lower, secondary row: 28px controls with 7px
+   above and below, where the app leaves a gap below only. */
+[data-preview-panel-mode="inline"] .\@container\/diff-header {
+  height: 28px;
+  min-height: 28px;
+  margin-block: 7px;
+}
+
+.\@container\/diff-header + div {
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+/* The toolbar's controls share one height and the tab's 13px text. */
+.\@container\/diff-refs,
+.\@container\/diff-refs > div,
+.\@container\/diff-refs button {
+  font-size: 13px;
+}
+
+.\@container\/diff-refs button {
+  height: 28px;
+  padding-inline: 10px;
+  border-radius: 8px;
+}
+
+/* The icon buttons on the toolbar's right take the same height and corners; the layout switch is
+   one control of that height whose two halves fill it. */
+.\@container\/diff-header > div:last-child > button,
+.\@container\/diff-header > div:last-child > span > button {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.\@container\/diff-header > div:last-child > span > div {
+  height: 28px;
+  border-radius: 8px;
+}
+
+.\@container\/diff-header > div:last-child > span > div > button {
+  height: 100%;
+  border-radius: 6px;
+}
+
+/* The toolbar's line counts use the interface font at the controls' size, like the file headers' counts. */
+.\@container\/diff-header > div:last-child > span > span {
+  font-size: 13px;
+}
+
+.\@container\/diff-header > div:last-child > span > span > span {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
