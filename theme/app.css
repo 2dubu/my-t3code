@@ -2,3 +2,8 @@
 *, *::before, *::after {
   corner-shape: squircle;
 }
+
+/* A squircle turns a fully rounded dot or pill into a rounded square, so circles stay round. */
+.rounded-full, .rounded-full::before, .rounded-full::after {
+  corner-shape: round;
+}
