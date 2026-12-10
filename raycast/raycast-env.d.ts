@@ -13,8 +13,6 @@ type ExtensionPreferences = {}
 declare type Preferences = ExtensionPreferences
 
 declare namespace Preferences {
-  /** Preferences accessible in the `open-my-t3-code` command */
-  export type OpenMyT3Code = ExtensionPreferences & {}
   /** Preferences accessible in the `sync-my-t3-code` command */
   export type SyncMyT3Code = ExtensionPreferences & {}
   /** Preferences accessible in the `doctor-my-t3-code` command */
@@ -22,8 +20,6 @@ declare namespace Preferences {
 }
 
 declare namespace Arguments {
-  /** Arguments passed to the `open-my-t3-code` command */
-  export type OpenMyT3Code = {}
   /** Arguments passed to the `sync-my-t3-code` command */
   export type SyncMyT3Code = {}
   /** Arguments passed to the `doctor-my-t3-code` command */

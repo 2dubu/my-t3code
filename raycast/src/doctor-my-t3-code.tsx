@@ -18,7 +18,7 @@ const CHECKS = [
   {
     title: "Features",
     script:
-      'ps -axo command= | grep -F "$MY_T3CODE_ROOT/inject/run.mjs" | grep -vq grep && echo "Injected into the running T3 Code" || echo "Not injected; open T3 Code with Open My T3 Code"; echo; tail -n 8 "$HOME/Library/Logs/my-t3code.log" 2>/dev/null',
+      'ps -axo command= | grep -F "$MY_T3CODE_ROOT/inject/run.mjs" | grep -vq grep && echo "Injected into the running T3 Code" || echo "Not injected; open the My T3 Code app"; echo; tail -n 8 "$HOME/Library/Logs/my-t3code.log" 2>/dev/null',
   },
 ];
 

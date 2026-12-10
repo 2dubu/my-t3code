@@ -20,7 +20,6 @@ For the [Raycast](https://www.raycast.com) commands below, also run `make setup-
 
 | Command | Description |
 | --- | --- |
-| Open My T3 Code | Open T3 Code with the features injected. Offers to restart a copy opened without them. |
 | Sync My T3 Code | Pull this repository and run `make setup`, which also updates these commands. |
 | Doctor My T3 Code | Check the theme, the launcher, and the injection. |
 

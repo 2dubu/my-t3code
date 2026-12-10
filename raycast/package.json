@@ -2,7 +2,7 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "my-t3code",
   "title": "My T3 Code",
-  "description": "Open, sync, and check my-t3code",
+  "description": "Sync and check my-t3code",
   "icon": "icon.png",
   "author": "2dubu",
   "categories": [
@@ -10,12 +10,6 @@
   ],
   "license": "MIT",
   "commands": [
-    {
-      "name": "open-my-t3-code",
-      "title": "Open My T3 Code",
-      "description": "Open T3 Code with my-t3code features injected",
-      "mode": "no-view"
-    },
     {
       "name": "sync-my-t3-code",
       "title": "Sync My T3 Code",
