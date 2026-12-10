@@ -1,17 +1,24 @@
 // Starts T3 Code with a private DevTools pipe and keeps `features/` injected.
 // `--detach` re-runs this script in the background and returns at once.
 // `--app` takes the app's executable; `launcher/launch.sh` finds it.
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, watch } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { Script } from "node:vm";
 
 const appIndex = process.argv.indexOf("--app");
 const APP = appIndex > 0 ? process.argv[appIndex + 1] : "/Applications/T3 Code (Beta).app/Contents/MacOS/T3 Code (Beta)";
 const FEATURES = join(dirname(fileURLToPath(import.meta.url)), "features");
 const LOG = join(homedir(), "Library", "Logs", "my-t3code.log");
+const DATABASE = join(process.env.T3CODE_HOME ?? join(homedir(), ".t3"), "userdata", "statev2.sqlite");
+// Opened as an address so that it can be read-only; the characters an address gives meaning to are escaped.
+const DATABASE_ADDRESS = `file:${DATABASE.replace(/[%?#]/g, encodeURIComponent)}?mode=ro`;
+const execute = promisify(execFile);
+// A command that hangs would keep every later request for the same thing waiting on it.
+const run = (command, args) => execute(command, args, { timeout: 10_000 });
 
 mkdirSync(dirname(LOG), { recursive: true });
 const log = (line) => appendFileSync(LOG, `${new Date().toISOString()} ${line}\n`);
@@ -68,6 +75,115 @@ const send = (method, params = {}, sessionId) =>
 
 /** Page sessions by target id, so a feature change can reach every open window. */
 const sessions = new Map();
+/** The last known address of each page, so only the app's own UI can make requests. */
+const urls = new Map();
+/** Each page session's own script context: the one the features run in, not a frame inside the page. */
+const mainContexts = new Map();
+
+/**
+ * The checkout a thread works in: its worktree, or else its project's folder. A project that holds
+ * several repositories shows one of them in the diff panel; `repository` is that one's name, and
+ * its folder is the answer then. Read from the app's own database, read-only; the log says so at
+ * startup when its layout has changed.
+ */
+async function rootOf(threadId, repository) {
+  if (!/^[0-9a-f-]{36}$/.test(threadId)) throw new Error("bad thread id");
+  const query = `select json_object('worktree', json_extract(t.payload_json, '$.worktreePath'), 'project', p.workspace_root, 'folders', json(p.tracked_folders_json)) from orchestration_v2_projection_threads t join projection_projects p on p.project_id = t.project_id where t.thread_id = '${threadId}'`;
+  const { stdout } = await run("sqlite3", ["-readonly", DATABASE_ADDRESS, query]);
+  if (!stdout.trim()) throw new Error("no checkout for this thread");
+  const { worktree, project, folders } = JSON.parse(stdout);
+  const root = worktree ?? project;
+  if (typeof repository !== "string" || repository === "" || basename(root) === repository) return root;
+
+  const named = (folders ?? []).filter((folder) => folder.name === repository);
+  if (named.length !== 1) throw new Error(`${named.length} folders named ${repository} in this project`);
+  // The project lists its folders where it lives; a worktree holds the same folders under its own root.
+  const { path } = named[0];
+  return worktree && path.startsWith(`${project}/`) ? join(worktree, path.slice(project.length + 1)) : path;
+}
+
+/** The last answer for each checkout, with the branch tips it was read at. */
+const commitsRead = new Map();
+
+/**
+ * Commits on the current branch since it left the default branch, newest first; none while on
+ * the default branch itself. Without a default branch to compare with, such as in a repository
+ * with no remote, the latest commits instead.
+ */
+async function commitsOf(root) {
+  const git = (...args) => run("git", ["-C", root, ...args]).then(({ stdout }) => stdout.trim());
+  // The list is asked for again every few seconds while the panel changes; with the same tips it
+  // is the same list, and the git calls below are skipped.
+  const bases = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"];
+  const tips = `${await git("rev-parse", "HEAD")} ${await git("for-each-ref", "--format=%(refname)=%(objectname)", ...bases)}`;
+  const read = commitsRead.get(root);
+  if (read?.tips === tips) return read.commits;
+
+  const remoteDefault = await git("rev-parse", "--abbrev-ref", "origin/HEAD").catch(() => null);
+  let range = ["--max-count=30", "HEAD"];
+  for (const base of [remoteDefault, "origin/main", "origin/master", "main", "master"]) {
+    const fork = base && (await git("merge-base", "HEAD", base).catch(() => null));
+    if (!fork) continue;
+    range = ["--max-count=200", `${fork}..HEAD`];
+    break;
+  }
+  const out = await git("log", "--format=%H%x1f%s%x1f%an%x1f%cI", ...range);
+  const commits = out ? out.split("\n").map((line) => {
+    const [sha, subject, author, time] = line.split("\x1f");
+    return { sha, subject, author, time };
+  }) : [];
+  commitsRead.set(root, { tips, commits });
+  return commits;
+}
+
+/** The pull requests the app has linked to a thread, each with the state the app last synced. */
+async function pullRequestsOf(threadId) {
+  if (!/^[0-9a-f-]{36}$/.test(threadId)) throw new Error("bad thread id");
+  const query = `select json_extract(payload_json, '$.pullRequests') from orchestration_v2_projection_threads where thread_id = '${threadId}'`;
+  const { stdout } = await run("sqlite3", ["-readonly", DATABASE_ADDRESS, query]);
+  return stdout.trim() ? JSON.parse(stdout) : [];
+}
+
+/** Read-only answers for the features; nothing here runs what a request names. */
+const REQUESTS = {
+  pullRequests: async ({ threadId }) => ({ pullRequests: await pullRequestsOf(threadId) }),
+  root: async ({ threadId, repository }) => ({ root: await rootOf(threadId, repository) }),
+  commits: async ({ threadId, repository }) => {
+    const root = await rootOf(threadId, repository);
+    return { root, commits: await commitsOf(root) };
+  },
+};
+
+/** Requests being answered, so the same one asked again meanwhile waits for that answer. */
+const answering = new Map();
+
+async function answer(sessionId, targetId, payload) {
+  let request;
+  try {
+    request = JSON.parse(payload);
+  } catch {
+    return;
+  }
+  const { id, ...asked } = request;
+  const key = `${sessionId} ${JSON.stringify(asked)}`;
+  if (!answering.has(key)) {
+    const work = (async () => {
+      try {
+        if (!urls.get(targetId)?.startsWith("t3code:")) throw new Error("requests come only from the app");
+        // Only the names listed above; `constructor` and the like are on every object.
+        const handler = Object.hasOwn(REQUESTS, request.type) ? REQUESTS[request.type] : null;
+        if (!handler) throw new Error(`unknown request ${request.type}`);
+        return { ok: true, value: await handler(request) };
+      } catch (error) {
+        return { ok: false, error: String(error.message ?? error) };
+      }
+    })();
+    answering.set(key, work);
+    work.finally(() => answering.delete(key));
+  }
+  const reply = await answering.get(key);
+  await send("Runtime.evaluate", { expression: `window.__myT3code?.respond(${JSON.stringify(request.id)}, ${JSON.stringify(reply)})` }, sessionId);
+}
 
 async function injectInto(sessionId) {
   const source = bundle();
@@ -86,6 +202,7 @@ async function attach(targetInfo) {
   sessions.set(targetInfo.targetId, { sessionId, scriptId: null, refreshing: Promise.resolve() });
 
   await send("Runtime.enable", {}, sessionId);
+  await send("Runtime.addBinding", { name: "__myT3codeRequest" }, sessionId);
   await send("Page.enable", {}, sessionId);
   await refresh(targetInfo.targetId);
   log(`injected into ${targetInfo.url || "new page"}`);
@@ -135,9 +252,28 @@ function handle(message) {
     pending.get(message.id)(message);
     pending.delete(message.id);
   } else if (message.method === "Target.targetCreated" && message.params.targetInfo.type === "page") {
+    // Set here and not after attaching, which would put this address over a newer one.
+    urls.set(message.params.targetInfo.targetId, message.params.targetInfo.url);
     attach(message.params.targetInfo).catch((error) => log(`attach error: ${error}`));
+  } else if (message.method === "Target.targetInfoChanged") {
+    urls.set(message.params.targetInfo.targetId, message.params.targetInfo.url);
   } else if (message.method === "Target.targetDestroyed") {
+    mainContexts.delete(sessions.get(message.params.targetId)?.sessionId);
     sessions.delete(message.params.targetId);
+    urls.delete(message.params.targetId);
+  } else if (message.method === "Runtime.executionContextCreated") {
+    // A page's top frame has the page's own id; frames inside it have others.
+    const { id, auxData } = message.params.context;
+    const targetId = [...sessions].find(([, session]) => session?.sessionId === message.sessionId)?.[0];
+    if (auxData?.isDefault && auxData.frameId === targetId) mainContexts.set(message.sessionId, id);
+  } else if (message.method === "Runtime.executionContextsCleared") {
+    mainContexts.delete(message.sessionId);
+  } else if (message.method === "Runtime.bindingCalled" && message.params.name === "__myT3codeRequest") {
+    // The binding exists in every frame of the page; only the page's own script may use it.
+    const main = mainContexts.get(message.sessionId);
+    if (main !== undefined && message.params.executionContextId !== main) return;
+    const targetId = [...sessions].find(([, session]) => session?.sessionId === message.sessionId)?.[0];
+    answer(message.sessionId, targetId, message.params.payload).catch((error) => log(`request error: ${error}`));
   } else if (message.method === "Runtime.consoleAPICalled") {
     // Only this project's own messages; the app's console stays out of the log.
     const text = message.params.args.map((arg) => arg.value ?? arg.description ?? "").join(" ");
@@ -160,3 +296,7 @@ app.on("exit", (code, signal) => {
 });
 
 await send("Target.setDiscoverTargets", { discover: true });
+
+// The app's database layout is internal; a change there disables what reads it, so say so early.
+run("sqlite3", ["-readonly", DATABASE_ADDRESS, "select payload_json, project_id from orchestration_v2_projection_threads limit 0; select workspace_root, tracked_folders_json from projection_projects limit 0;"])
+  .catch((error) => log(`app database layout changed; the commit list, absolute paths, and pull requests are off: ${error.message}`));
