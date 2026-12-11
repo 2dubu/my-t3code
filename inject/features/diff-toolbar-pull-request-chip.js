@@ -375,12 +375,56 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
     return repository ? pullRequests.filter((pullRequest) => pullRequest.repository?.split("/").at(-1) === repository) : pullRequests;
   };
 
+  /**
+   * Pull requests in a stack, where one's base branch is another's head branch, come in the order
+   * they merge: the one on the default branch first. Separate stacks and single pull requests
+   * follow one another with the open ones first, then the oldest first, by number.
+   */
+  function inStackOrder(pullRequests) {
+    const branchOf = (pullRequest, side) => `${pullRequest.repository}|${pullRequest.snapshot?.[side] ?? ""}`;
+    const byHead = new Map(pullRequests.map((pullRequest) => [branchOf(pullRequest, "headBranch"), pullRequest]));
+    const below = (pullRequest) => {
+      const base = byHead.get(branchOf(pullRequest, "baseBranch"));
+      return base === pullRequest ? undefined : base;
+    };
+    const byNumber = (first, second) => first.number - second.number;
+    const above = new Map();
+    for (const pullRequest of pullRequests) {
+      const base = below(pullRequest);
+      if (base) above.set(base, [...(above.get(base) ?? []), pullRequest]);
+    }
+
+    const ordered = [];
+    const placed = new Set();
+    const stackFrom = (pullRequest) => {
+      const stack = [];
+      const visit = (current) => {
+        if (placed.has(current)) return;
+        placed.add(current);
+        stack.push(current);
+        for (const next of (above.get(current) ?? []).sort(byNumber)) visit(next);
+      };
+      visit(pullRequest);
+      return stack;
+    };
+    // A stack starts at a pull request whose base is none of the others'; one whose branches go in
+    // a circle has no such start and is taken from its lowest number.
+    const starts = pullRequests.filter((pullRequest) => !below(pullRequest)).sort(byNumber);
+    const stacks = starts.map(stackFrom);
+    for (const pullRequest of [...pullRequests].sort(byNumber)) if (!placed.has(pullRequest)) stacks.push(stackFrom(pullRequest));
+
+    const finished = (stack) => stack.every((pullRequest) => ["merged", "closed"].includes(stateOf(pullRequest)));
+    stacks.sort((first, second) => finished(first) - finished(second) || first[0].number - second[0].number);
+    for (const stack of stacks) ordered.push(...stack);
+    return ordered;
+  }
+
   function draw(toolbar, threadId) {
     const read = known.get(threadId);
     const key = `${threadId}|${read?.revision ?? 0}|${core.repository() ?? ""}`;
     // The app redraws the toolbar at times, which drops the chips; they are put back then.
     if (shown.toolbar === toolbar && shown.key === key && (toolbar.querySelector(".my-t3code-pull-requests") !== null) === shown.count > 0) return;
-    const pullRequests = forRepository(read?.pullRequests ?? []);
+    const pullRequests = inStackOrder(forRepository(read?.pullRequests ?? []));
     shown = { toolbar, key, count: pullRequests.length };
     hideCard();
     toolbar.querySelectorAll(".my-t3code-pull-requests").forEach((chip) => chip.remove());
