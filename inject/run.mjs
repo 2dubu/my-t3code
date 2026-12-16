@@ -81,14 +81,30 @@ const urls = new Map();
 const mainContexts = new Map();
 
 /**
+ * A thread id from the page's address, as the `in (...)` list of a query. Most are UUIDs, but
+ * threads started by an agent or imported have ids such as `mcp:<uuid>`, and some hold `%` in the
+ * id itself. The address may carry the id as it is or percent-encoded, so both readings are
+ * asked for; only letters, digits, and `:_-%` pass, which keeps quotes out of the query.
+ */
+function threadIdsIn(threadId) {
+  if (typeof threadId !== "string") throw new Error("bad thread id");
+  const readings = new Set([threadId]);
+  try {
+    readings.add(decodeURIComponent(threadId));
+  } catch {}
+  const valid = [...readings].filter((id) => /^[A-Za-z0-9:_%-]{1,200}$/.test(id));
+  if (valid.length === 0) throw new Error("bad thread id");
+  return `(${valid.map((id) => `'${id}'`).join(", ")})`;
+}
+
+/**
  * The checkout a thread works in: its worktree, or else its project's folder. A project that holds
  * several repositories shows one of them in the diff panel; `repository` is that one's name, and
  * its folder is the answer then. Read from the app's own database, read-only; the log says so at
  * startup when its layout has changed.
  */
 async function rootOf(threadId, repository) {
-  if (!/^[0-9a-f-]{36}$/.test(threadId)) throw new Error("bad thread id");
-  const query = `select json_object('worktree', json_extract(t.payload_json, '$.worktreePath'), 'project', p.workspace_root, 'folders', json(p.tracked_folders_json)) from orchestration_v2_projection_threads t join projection_projects p on p.project_id = t.project_id where t.thread_id = '${threadId}'`;
+  const query = `select json_object('worktree', json_extract(t.payload_json, '$.worktreePath'), 'project', p.workspace_root, 'folders', json(p.tracked_folders_json)) from orchestration_v2_projection_threads t join projection_projects p on p.project_id = t.project_id where t.thread_id in ${threadIdsIn(threadId)} limit 1`;
   const { stdout } = await run("sqlite3", ["-readonly", DATABASE_ADDRESS, query]);
   if (!stdout.trim()) throw new Error("no checkout for this thread");
   const { worktree, project, folders } = JSON.parse(stdout);
@@ -138,8 +154,7 @@ async function commitsOf(root) {
 
 /** The pull requests the app has linked to a thread, each with the state the app last synced. */
 async function pullRequestsOf(threadId) {
-  if (!/^[0-9a-f-]{36}$/.test(threadId)) throw new Error("bad thread id");
-  const query = `select json_extract(payload_json, '$.pullRequests') from orchestration_v2_projection_threads where thread_id = '${threadId}'`;
+  const query = `select json_extract(payload_json, '$.pullRequests') from orchestration_v2_projection_threads where thread_id in ${threadIdsIn(threadId)} limit 1`;
   const { stdout } = await run("sqlite3", ["-readonly", DATABASE_ADDRESS, query]);
   return stdout.trim() ? JSON.parse(stdout) : [];
 }
