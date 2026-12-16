@@ -118,27 +118,60 @@ async function rootOf(threadId, repository) {
   return worktree && path.startsWith(`${project}/`) ? join(worktree, path.slice(project.length + 1)) : path;
 }
 
+/**
+ * The base the app keeps for `branch` in git config, as refs to try in order: its keys, newest
+ * first, are a full ref, then a branch name, then the name an older version kept. A name is
+ * compared as the remote branch where there is one, as the app does. Values the app would not
+ * write, such as a tag or a revision like `main^`, and the branch itself, are left out.
+ */
+async function keptBases(git, branch) {
+  // Every branch's keys in one call; picking this branch's in code spares escaping its name.
+  const lines = await git("config", "--get-regexp", "^branch\\..*\\.(t3|gh)-merge-base(-ref)?$").catch(() => "");
+  const values = new Map();
+  for (const line of lines.split("\n")) {
+    const space = line.indexOf(" ");
+    if (space > 0) values.set(line.slice(0, space), line.slice(space + 1).trim());
+  }
+  const valueOf = (name) => values.get(`branch.${branch}.${name}`) ?? values.get(`branch.${branch}.${name}`.toLowerCase()) ?? "";
+  const plain = /^[A-Za-z0-9._/-]+$/;
+  const refs = [];
+  const fullRef = valueOf("t3-merge-base-ref");
+  if (plain.test(fullRef) && (fullRef.startsWith("refs/heads/") || fullRef.startsWith("refs/remotes/"))) refs.push(fullRef);
+  for (const name of [valueOf("t3-merge-base"), valueOf("gh-merge-base")]) {
+    if (!plain.test(name) || name === branch) continue;
+    refs.push(`refs/remotes/origin/${name}`, `refs/heads/${name}`);
+    // A name kept with its remote, such as `origin/main`.
+    if (name.includes("/")) refs.push(`refs/remotes/${name}`);
+  }
+  return refs.filter((ref) => ref !== `refs/heads/${branch}` && ref !== `refs/remotes/origin/${branch}`);
+}
+
 /** The last answer for each checkout, with the branch tips it was read at. */
 const commitsRead = new Map();
 
 /**
- * Commits on the current branch since it left the default branch, newest first; none while on
- * the default branch itself. Without a default branch to compare with, such as in a repository
- * with no remote, the latest commits instead.
+ * Commits on the current branch since it left its base, newest first, as the app's own commit
+ * menu lists them. The base is the one the app keeps for the branch in git config, the branch it
+ * was started from; without one, the default branch. None while on the base itself. Without a
+ * base to compare with, such as in a repository with no remote, the latest commits instead.
  */
 async function commitsOf(root) {
   const git = (...args) => run("git", ["-C", root, ...args]).then(({ stdout }) => stdout.trim());
-  // The list is asked for again every few seconds while the panel changes; with the same tips it
-  // is the same list, and the git calls below are skipped.
-  const bases = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"];
-  const tips = `${await git("rev-parse", "HEAD")} ${await git("for-each-ref", "--format=%(refname)=%(objectname)", ...bases)}`;
+  // `--short` would print `heads/<name>` for a branch that shares its name with a tag.
+  const head = await git("symbolic-ref", "--quiet", "HEAD").catch(() => "");
+  const branch = head.startsWith("refs/heads/") ? head.slice("refs/heads/".length) : "";
+  const candidates = branch ? await keptBases(git, branch) : [];
+  candidates.push("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master");
+
+  // The list is asked for again every few seconds while the panel changes; with the same tips and
+  // bases it is the same list, and the git calls below are skipped.
+  const tips = `${await git("rev-parse", "HEAD")} ${candidates.join(" ")} ${await git("for-each-ref", "--format=%(refname)=%(objectname)", ...candidates)}`;
   const read = commitsRead.get(root);
   if (read?.tips === tips) return read.commits;
 
-  const remoteDefault = await git("rev-parse", "--abbrev-ref", "origin/HEAD").catch(() => null);
   let range = ["--max-count=30", "HEAD"];
-  for (const base of [remoteDefault, "origin/main", "origin/master", "main", "master"]) {
-    const fork = base && (await git("merge-base", "HEAD", base).catch(() => null));
+  for (const base of candidates) {
+    const fork = await git("merge-base", "HEAD", base).catch(() => null);
     if (!fork) continue;
     range = ["--max-count=200", `${fork}..HEAD`];
     break;
