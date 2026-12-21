@@ -146,22 +146,58 @@ async function keptBases(git, branch) {
   return refs.filter((ref) => ref !== `refs/heads/${branch}` && ref !== `refs/remotes/origin/${branch}`);
 }
 
-/** The last answer for each checkout, with the branch tips it was read at. */
+/** Base names the diff panel showed that are no branch here, so the log says so once for each. */
+const unknownBases = new Set();
+
+/**
+ * The ref of a base named as the diff panel names it, read as the app reads the name: a full ref
+ * as it is, a name with a slash as a remote branch first, and any other as a local branch. Null
+ * when it names no branch here. The name comes from the page, so it is only ever looked up as a
+ * full ref under `refs/`, which keeps it from being read as an option or a revision.
+ */
+async function namedBase(git, root, name) {
+  if (typeof name !== "string" || name === "" || name.length > 300) return null;
+  const refs =
+    name.startsWith("refs/heads/") || name.startsWith("refs/remotes/")
+      ? [name]
+      : name.includes("/")
+        ? [`refs/remotes/${name}`, `refs/heads/${name}`]
+        : [`refs/heads/${name}`];
+  for (const ref of refs) {
+    const exists = await git("show-ref", "--verify", "--quiet", ref).then(() => true, () => false);
+    if (exists) return ref;
+  }
+  const key = `${root}\n${name}`;
+  if (!unknownBases.has(key)) {
+    unknownBases.add(key);
+    log(`commit list: the diff panel compares with ${JSON.stringify(name)}, which is no branch in ${root}; using the base kept for the branch`);
+  }
+  return null;
+}
+
+/** The last answer for each checkout, with the branch tips and the base it was read at. */
 const commitsRead = new Map();
 
 /**
  * Commits on the current branch since it left its base, newest first, as the app's own commit
- * menu lists them. The base is the one the app keeps for the branch in git config, the branch it
- * was started from; without one, the default branch. None while on the base itself. Without a
- * base to compare with, such as in a repository with no remote, the latest commits instead.
+ * menu lists them. `shownBase` is the base the diff panel compares with, which the person can
+ * change there; the app lists its commits and its files against that one, so this list does too.
+ * Without it, the base is the one the app picks by itself: the one it keeps for the branch in git
+ * config, the branch it was started from, or else the default branch. None while on the base
+ * itself. Without a base to compare with, such as in a repository with no remote, the latest
+ * commits instead.
  */
-async function commitsOf(root) {
+async function commitsOf(root, shownBase) {
   const git = (...args) => run("git", ["-C", root, ...args]).then(({ stdout }) => stdout.trim());
-  // `--short` would print `heads/<name>` for a branch that shares its name with a tag.
-  const head = await git("symbolic-ref", "--quiet", "HEAD").catch(() => "");
-  const branch = head.startsWith("refs/heads/") ? head.slice("refs/heads/".length) : "";
-  const candidates = branch ? await keptBases(git, branch) : [];
-  candidates.push("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master");
+  const shown = await namedBase(git, root, shownBase);
+  let candidates = [shown];
+  if (!shown) {
+    // `--short` would print `heads/<name>` for a branch that shares its name with a tag.
+    const head = await git("symbolic-ref", "--quiet", "HEAD").catch(() => "");
+    const branch = head.startsWith("refs/heads/") ? head.slice("refs/heads/".length) : "";
+    candidates = branch ? await keptBases(git, branch) : [];
+    candidates.push("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master");
+  }
 
   // The list is asked for again every few seconds while the panel changes; with the same tips and
   // bases it is the same list, and the git calls below are skipped.
@@ -169,14 +205,16 @@ async function commitsOf(root) {
   const read = commitsRead.get(root);
   if (read?.tips === tips) return read.commits;
 
-  let range = ["--max-count=30", "HEAD"];
+  // A base the panel shows that shares no history with the branch has no commits to list; the
+  // latest commits are only for a checkout with no base at all.
+  let range = shown ? null : ["--max-count=30", "HEAD"];
   for (const base of candidates) {
     const fork = await git("merge-base", "HEAD", base).catch(() => null);
     if (!fork) continue;
     range = ["--max-count=200", `${fork}..HEAD`];
     break;
   }
-  const out = await git("log", "--format=%H%x1f%s%x1f%an%x1f%cI", ...range);
+  const out = range ? await git("log", "--format=%H%x1f%s%x1f%an%x1f%cI", ...range) : "";
   const commits = out ? out.split("\n").map((line) => {
     const [sha, subject, author, time] = line.split("\x1f");
     return { sha, subject, author, time };
@@ -196,9 +234,9 @@ async function pullRequestsOf(threadId) {
 const REQUESTS = {
   pullRequests: async ({ threadId }) => ({ pullRequests: await pullRequestsOf(threadId) }),
   root: async ({ threadId, repository }) => ({ root: await rootOf(threadId, repository) }),
-  commits: async ({ threadId, repository }) => {
+  commits: async ({ threadId, repository, base }) => {
     const root = await rootOf(threadId, repository);
-    return { root, commits: await commitsOf(root) };
+    return { root, commits: await commitsOf(root, base) };
   },
 };
 

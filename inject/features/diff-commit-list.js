@@ -1,4 +1,6 @@
 // Lists the branch's commits below the diff panel's file tree.
+// They are the commits since the base the diff panel compares with, so the list follows the
+// comparison target chosen there, as the app's own commit menu and file list do.
 // The launcher's injector reads them with git; choosing one picks
 // that scope in the app's own "Diff scope" menu, opened out of sight, so the app shows its diff.
 // The app lists only its latest commits there, so an older one may not be found; the log says so.
@@ -13,6 +15,8 @@ window.__myT3code.define("diff-commit-list", () => {
   // The app's own labels, in both languages: the features load before the app sets its language.
   const APP = {
     scope: ["변경 사항 범위: ", "Diff scope: "],
+    base: ["비교 대상 변경. 현재 ", "Change comparison target. Currently "],
+    automatic: ["자동", "Automatic"],
     changes: ["변경 사항", "Changes"],
     uncommitted: ["커밋되지 않음", "Uncommitted"],
     commits: ["커밋", "Commits"],
@@ -161,6 +165,35 @@ window.__myT3code.define("diff-commit-list", () => {
     const label = scopeButton()?.getAttribute("aria-label") ?? "";
     const prefix = APP.scope.find((candidate) => label.startsWith(candidate));
     return prefix ? label.slice(prefix.length) : "";
+  };
+
+  // The comparison target's button, which names the base the app compares the branch with.
+  let knownBaseButton = null;
+  const baseOfButton = (button) => {
+    const label = button.getAttribute("aria-label") ?? "";
+    const prefix = APP.base.find((candidate) => label.startsWith(candidate));
+    return prefix ? label.slice(prefix.length).trim() : null;
+  };
+  /**
+   * The base the app compares with now, such as `origin/main`. Null when the panel does not name
+   * one: the button shows only while the scope is all changes, and reads "Automatic" until the
+   * app has worked out the base it picks by itself.
+   */
+  const shownBase = () => {
+    if (!knownBaseButton?.isConnected || baseOfButton(knownBaseButton) === null) {
+      knownBaseButton = [...(core.diffToolbar()?.querySelectorAll("button[aria-label]") ?? [])].find((button) => baseOfButton(button) !== null) ?? null;
+    }
+    const base = knownBaseButton ? baseOfButton(knownBaseButton) : null;
+    return base && !APP.automatic.includes(base) ? base : null;
+  };
+  // The last base named for each thread and repository. Choosing a commit takes the button away,
+  // and the list must not go back to another base for as long as that commit is shown.
+  const bases = new Map();
+  /** The base to list the commits of `key` against; null leaves the choice to the injector. */
+  const baseOf = (key) => {
+    const base = shownBase();
+    if (base) bases.set(key, base);
+    return bases.get(key) ?? null;
   };
 
   let disposed = false;
@@ -322,7 +355,9 @@ window.__myT3code.define("diff-commit-list", () => {
 
   async function fill(section, threadId) {
     const key = shownKey(threadId);
+    const base = baseOf(key);
     section.dataset.shown = key;
+    section.dataset.base = base ?? "";
     filledAt.set(section, performance.now());
     const cached = known.get(key);
     if (cached) {
@@ -333,13 +368,14 @@ window.__myT3code.define("diff-commit-list", () => {
     }
     let commits;
     try {
-      ({ commits } = await core.request("commits", { threadId, repository: core.repository() }));
+      ({ commits } = await core.request("commits", { threadId, repository: core.repository(), ...(base ? { base } : {}) }));
     } catch (error) {
       core.log("commit list:", error.message);
       if (!cached) section.hidden = true;
       return;
     }
-    if (section.dataset.shown !== key) return;
+    // An answer for another thread, or for a base the panel has since left, is not this list's.
+    if (section.dataset.shown !== key || section.dataset.base !== (base ?? "")) return;
     if (cached && JSON.stringify(commits) === JSON.stringify(cached)) return;
     known.set(key, commits);
     render(section, commits);
@@ -383,10 +419,13 @@ window.__myT3code.define("diff-commit-list", () => {
 
   function ensure(aside) {
     const threadId = core.threadId();
+    const key = shownKey(threadId);
     let section = aside.querySelector(".my-t3code-commits");
-    if (section && section.dataset.shown === shownKey(threadId)) {
+    if (section && section.dataset.shown === key) {
       markCurrent(section);
-      if (performance.now() - (filledAt.get(section) ?? 0) > REFRESH_AFTER) fill(section, threadId);
+      // A new comparison target is another list, which does not wait for the next refresh.
+      const rebased = section.dataset.base !== (baseOf(key) ?? "");
+      if (rebased || performance.now() - (filledAt.get(section) ?? 0) > REFRESH_AFTER) fill(section, threadId);
       return;
     }
 
