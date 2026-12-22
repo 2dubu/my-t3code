@@ -270,7 +270,8 @@ window.__myT3code = (() => {
       // "always" keeps "2일 전" rather than words like "그저께".
       const format = relativeFormat(korean() ? "ko" : "en");
       for (const [unit, size] of [["year", 31536000], ["month", 2592000], ["week", 604800], ["day", 86400], ["hour", 3600], ["minute", 60]]) {
-        if (Math.abs(seconds) >= size) return format.format(-Math.round(seconds / size), unit);
+        // Cut off and not rounded, as the app counts: 1 hour 40 minutes is "1 hour ago" there too.
+        if (Math.abs(seconds) >= size) return format.format(-Math.trunc(seconds / size), unit);
       }
       return korean() ? "방금" : "just now";
     },
