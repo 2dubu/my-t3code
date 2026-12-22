@@ -340,19 +340,33 @@ window.__myT3code.define("diff-commit-list", () => {
   }
 
   // The app rebuilds the tree column on some scope changes, which drops this list. The last
-  // commits and scroll position are kept per thread and repository, so the rebuilt list shows at once.
+  // answer and scroll position are kept per thread and repository, so the rebuilt list shows at once.
   const known = new Map();
   const scrolled = new Map();
   // A commit made while the panel is open changes the panel, so the list is read again on such a
   // change, but not more often than this.
   const REFRESH_AFTER = 5000;
   const filledAt = new WeakMap();
-  // The commits each list has drawn, so the same ones are not drawn again: new rows would take a
+  // The answer each list has drawn, so the same one is not drawn again: new rows would take a
   // click that began on the old ones, and the focus with them.
   const drawn = new WeakMap();
+  // The last error logged for each list, which a list that keeps failing does not log again.
+  const failures = new Map();
+
+  // The repository picked for each thread in a project with several. While the panel shows a turn
+  // or a tool call it names that one's repository, all of them, or none, but the app's commit menu
+  // stays with the one picked for the branch's changes, and so does this list.
+  const repositories = new Map();
+  const repositoryOf = (threadId) => {
+    const ofBranch = shownSha() !== null || [...APP.changes, ...APP.uncommitted].includes(currentScope());
+    const repository = ofBranch ? core.repository() : null;
+    if (repository) repositories.set(threadId, repository);
+    // Until one is known, as after a restart, the name the panel shows is all there is to go by.
+    return repositories.get(threadId) ?? core.repository();
+  };
 
   /** What the list shows: the thread, and the repository picked in a project with several. */
-  const shownKey = (threadId) => `${threadId}|${core.repository() ?? ""}`;
+  const shownKey = (threadId) => `${threadId}|${repositoryOf(threadId) ?? ""}`;
 
   async function fill(section, threadId) {
     const key = shownKey(threadId);
@@ -361,34 +375,51 @@ window.__myT3code.define("diff-commit-list", () => {
     section.dataset.base = base ?? "";
     filledAt.set(section, performance.now());
     const cached = known.get(key);
-    if (cached) {
-      if (drawn.get(section) !== cached) render(section, cached);
-    } else {
-      // Rows of another thread or repository must not stay to be clicked while this one is read.
-      section.hidden = true;
-    }
-    let commits;
+    // Rows of another repository stay until this one is read, so that the list does not jump, but
+    // they are not to be clicked meanwhile.
+    section.inert = !cached;
+    if (cached && drawn.get(section) !== cached) render(section, cached);
+    else tellTimes(section);
+    let answer;
     try {
-      ({ commits } = await core.request("commits", { threadId, repository: core.repository(), ...(base ? { base } : {}) }));
+      const { commits, truncated } = await core.request("commits", { threadId, repository: repositoryOf(threadId), ...(base ? { base } : {}) });
+      answer = { commits, truncated };
+      failures.delete(key);
     } catch (error) {
-      core.log("commit list:", error.message);
-      if (!cached) section.hidden = true;
+      if (disposed) return;
+      if (failures.get(key) !== error.message) core.log("commit list:", error.message);
+      failures.set(key, error.message);
+      if (section.dataset.shown === key && !known.has(key)) {
+        section.hidden = true;
+        // What it drew is drawn again before it shows, as for a repository gone back to.
+        drawn.delete(section);
+      }
       return;
     }
-    // An answer for another thread, or for a base the panel has since left, is not this list's.
+    // An answer for another repository, or for a base the panel has since left, is not this list's.
     if (section.dataset.shown !== key || section.dataset.base !== (base ?? "")) return;
-    if (cached && JSON.stringify(commits) === JSON.stringify(cached)) return;
-    known.set(key, commits);
-    render(section, commits);
+    if (cached && JSON.stringify(answer) === JSON.stringify(cached)) return;
+    known.set(key, answer);
+    render(section, answer);
   }
 
-  function render(section, commits) {
+  /** Says how long ago each commit was. The same rows can stay for hours, so this is told again. */
+  function tellTimes(section) {
+    for (const time of section.querySelectorAll("[data-time]")) {
+      const told = core.relativeTime(time.dataset.time);
+      if (time.textContent !== told) time.textContent = told;
+    }
+  }
+
+  function render(section, answer) {
+    const { commits, truncated } = answer;
     const labels = text();
-    drawn.set(section, commits);
+    drawn.set(section, answer);
     markedFor.delete(section);
     section.hidden = false;
+    section.inert = false;
     section.querySelector("[data-title]").textContent = labels.title;
-    section.querySelector("[data-count]").textContent = String(commits.length);
+    section.querySelector("[data-count]").textContent = `${commits.length}${truncated ? "+" : ""}`;
     section.querySelectorAll("[data-scope]").forEach((button) => button.remove());
 
     const scopeRow = (label, kind) => {
@@ -398,11 +429,15 @@ window.__myT3code.define("diff-commit-list", () => {
     };
     section.append(scopeRow(labels.all, "changes"), scopeRow(labels.uncommitted, "uncommitted"));
     for (const commit of commits) {
-      const meta = [shaCopy(commit.sha), ` · ${commit.author} · ${core.relativeTime(commit.time)}`];
+      const time = document.createElement("span");
+      time.dataset.time = commit.time;
+      time.setAttribute(core.QUIET_ATTRIBUTE, "");
+      const meta = [shaCopy(commit.sha), ` · ${commit.author} · `, time];
       const button = row(commit.subject, meta, () => pick(section, button, commit.sha));
       button.dataset.sha = commit.sha;
       section.append(button);
     }
+    tellTimes(section);
     markCurrent(section);
     section.scrollTop = scrolled.get(section.dataset.shown) ?? 0;
   }
@@ -418,8 +453,7 @@ window.__myT3code.define("diff-commit-list", () => {
     });
   }
 
-  function ensure(aside) {
-    const threadId = core.threadId();
+  function ensure(aside, threadId) {
     const key = shownKey(threadId);
     let section = aside.querySelector(".my-t3code-commits");
     if (section && section.dataset.shown === key) {
@@ -459,12 +493,14 @@ window.__myT3code.define("diff-commit-list", () => {
       const column = [...aside.children].find((child) => child.getAttribute("role") !== "separator") ?? aside;
       column.append(section);
     }
-    if (threadId) fill(section, threadId);
+    fill(section, threadId);
   }
 
   const scan = () => {
+    // Asked before the tree is there, so that the panel is known by its thread from the start.
+    const threadId = core.diffThreadId();
     const aside = core.diffTree();
-    if (aside?.querySelector("file-tree-container")) ensure(aside);
+    if (threadId && aside?.querySelector("file-tree-container")) ensure(aside, threadId);
   };
   const stopWatching = core.onPageChange(scan);
   scan();

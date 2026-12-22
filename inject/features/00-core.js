@@ -24,6 +24,7 @@ window.__myT3code = (() => {
   // times a second, so what happens inside the chat is told apart as it arrives and never reaches
   // the features, and the rest is handed on once per frame.
   const pageListeners = new Set();
+  const QUIET_ATTRIBUTE = "data-my-quiet";
   let pageObserver = null;
   let pageFrame = 0;
   let pagePending = false;
@@ -42,6 +43,7 @@ window.__myT3code = (() => {
   function onPageMutations(records) {
     const timeline = chatRoot();
     for (const record of records) {
+      if (record.target.hasAttribute(QUIET_ATTRIBUTE)) continue;
       const outsideChat = !timeline?.contains(record.target);
       if (outsideChat) pagePending = true;
       for (const node of record.addedNodes) {
@@ -107,6 +109,8 @@ window.__myT3code = (() => {
     missedAt[part] = performance.now();
   };
 
+  // The thread each diff toolbar was first seen with; see `diffThreadId`.
+  const toolbarThreads = new WeakMap();
   // What the repository button reads while a turn's changes in every repository show at once.
   const ALL_REPOSITORIES = ["모든 저장소", "All repositories"];
 
@@ -249,6 +253,12 @@ window.__myT3code = (() => {
     },
 
     /**
+     * On an element whose text a feature rewrites by itself, which is then no change to the page.
+     * A feature that reads something again after a change would otherwise set itself off.
+     */
+    QUIET_ATTRIBUTE,
+
+    /**
      * Whether the app shows Korean right now. Features load before the app sets its language,
      * so this is asked whenever text is drawn rather than once.
      */
@@ -265,8 +275,29 @@ window.__myT3code = (() => {
       return korean() ? "방금" : "just now";
     },
 
-    /** The thread shown in this window, from the address `#/<environment>/<thread>`. */
-    threadId: () => location.hash.split("/")[2] ?? null,
+    /**
+     * The thread shown in this window, from the address `#/<environment>/<thread>`, which a link
+     * to a quoted message follows with a `#` of its own. Null on the app's other pages: a draft is
+     * no thread yet, a linked thread is on another machine, and the settings open over the thread,
+     * whose diff panel stays on the page under them.
+     */
+    threadId() {
+      const [, page, thread] = location.hash.slice(1).split(/[?#]/)[0].split("/");
+      return ["draft", "linked", "projects", "settings"].includes(page) ? null : (thread ?? null);
+    },
+
+    /**
+     * The thread whose diff panel is on the page. The app makes a new panel for each thread but
+     * changes the address first, so for a moment the last thread's panel is still up under the next
+     * one's address. Null then: the repository and the base it names are not the next thread's.
+     */
+    diffThreadId() {
+      const threadId = this.threadId();
+      const toolbar = this.diffToolbar();
+      if (!threadId || !toolbar) return threadId;
+      if (!toolbarThreads.has(toolbar)) toolbarThreads.set(toolbar, threadId);
+      return toolbarThreads.get(toolbar) === threadId ? threadId : null;
+    },
 
     /**
      * The repository the diff panel shows, by the name on the toolbar's repository button, which a
