@@ -57,6 +57,9 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
       flex: none;
       align-self: stretch;
       gap: 2px;
+      /* Stays last: the app takes the comparison target away while a commit shows, and adds it
+         back at the end of the toolbar, after the chip. */
+      order: 1;
     }
     .my-t3code-pull-request {
       display: inline-flex;
