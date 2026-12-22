@@ -196,6 +196,9 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
   `;
   document.head.append(style);
 
+  /** What the app last synced of a pull request; nothing yet for one it has only just linked. */
+  const snapshotOf = ({ snapshot }) => snapshot ?? {};
+
   /** The state shown for a pull request: a draft is still open on GitHub. */
   const stateOf = ({ snapshot }) => (snapshot?.state === "open" && snapshot.isDraft ? "draft" : snapshot?.state ?? "open");
 
@@ -223,7 +226,7 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
   function showCard(chip, pullRequest) {
     hideCard();
     const labels = text();
-    const { snapshot = {} } = pullRequest;
+    const snapshot = snapshotOf(pullRequest);
     const state = stateOf(pullRequest);
 
     const byline = element("div", { "data-byline": "" });
@@ -304,7 +307,7 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
     card = core.popup("my-t3code-pull-request-card", "tooltip");
     card.append(element("div", { "data-heading": "" }, labels.heading(pullRequests.length)));
     for (const pullRequest of pullRequests) {
-      const { snapshot = {} } = pullRequest;
+      const snapshot = snapshotOf(pullRequest);
       const state = stateOf(pullRequest);
       const row = link(pullRequest, { "data-row": "", style: `--state: var(--${state})` });
       row.innerHTML = ICON;
@@ -349,7 +352,7 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
   }
 
   function chipFor(pullRequest) {
-    const { snapshot = {} } = pullRequest;
+    const snapshot = snapshotOf(pullRequest);
     const chip = link(pullRequest, { class: "my-t3code-pull-request", style: `--state: var(--${stateOf(pullRequest)})` });
     chip.innerHTML = ICON;
     chip.append(`#${pullRequest.number}`);
@@ -369,23 +372,43 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
   // nor a failing one is asked again on every change to the panel.
   const readAt = new Map();
 
-  /** In a project with several repositories, only the pull requests of the one the panel shows. */
-  const forRepository = (pullRequests) => {
+  /**
+   * The pull requests to show. The app keeps one the person took out of a stack as dismissed and
+   * shows it nowhere. In a project with several repositories, only those of the one the panel shows.
+   */
+  const toShow = (pullRequests) => {
     const repository = core.repository();
-    return repository ? pullRequests.filter((pullRequest) => pullRequest.repository?.split("/").at(-1) === repository) : pullRequests;
+    return pullRequests.filter((pullRequest) => pullRequest.source !== "stack-dismissed" && (!repository || pullRequest.repository?.split("/").at(-1) === repository));
   };
+
+  /**
+   * Whether `pullRequest` was merged or closed before `base` was linked to the thread. A branch
+   * name can be used again: what landed on the branch before then is no part of a stack on `base`.
+   */
+  function landedBefore(pullRequest, base) {
+    if (pullRequest.snapshot.state === "open") return false;
+    // A date that is missing or cannot be read compares as false.
+    return Date.parse(pullRequest.snapshot.mergedAt ?? pullRequest.snapshot.closedAt ?? "") < Date.parse(base.linkedAt);
+  }
 
   /**
    * Pull requests in a stack, where one's base branch is another's head branch, come in the order
    * they merge: the one on the default branch first. Separate stacks and single pull requests
-   * follow one another with the open ones first, then the oldest first, by number.
+   * follow one another with the open ones first, then the oldest first, by number. What is a stack
+   * follows the app's own rules for telling one by its branches.
    */
   function inStackOrder(pullRequests) {
-    const branchOf = (pullRequest, side) => `${pullRequest.repository}|${pullRequest.snapshot?.[side] ?? ""}`;
-    const byHead = new Map(pullRequests.map((pullRequest) => [branchOf(pullRequest, "headBranch"), pullRequest]));
+    const branchOf = ({ host, repository, snapshot }, side) => `${`${host}/${repository}`.toLowerCase()}:${snapshot[side]}`;
+    const byHead = new Map();
+    for (const pullRequest of pullRequests) {
+      if (!pullRequest.snapshot) continue;
+      const branch = branchOf(pullRequest, "headBranch");
+      // Two pull requests from one branch leave it open which of them a third is on.
+      byHead.set(branch, byHead.has(branch) ? null : pullRequest);
+    }
     const below = (pullRequest) => {
-      const base = byHead.get(branchOf(pullRequest, "baseBranch"));
-      return base === pullRequest ? undefined : base;
+      const base = pullRequest.snapshot && byHead.get(branchOf(pullRequest, "baseBranch"));
+      return !base || base === pullRequest || landedBefore(pullRequest, base) ? undefined : base;
     };
     const byNumber = (first, second) => first.number - second.number;
     const above = new Map();
@@ -424,7 +447,7 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
     const key = `${threadId}|${read?.revision ?? 0}|${core.repository() ?? ""}`;
     // The app redraws the toolbar at times, which drops the chips; they are put back then.
     if (shown.toolbar === toolbar && shown.key === key && (toolbar.querySelector(".my-t3code-pull-requests") !== null) === shown.count > 0) return;
-    const pullRequests = inStackOrder(forRepository(read?.pullRequests ?? []));
+    const pullRequests = inStackOrder(toShow(read?.pullRequests ?? []));
     shown = { toolbar, key, count: pullRequests.length };
     hideCard();
     toolbar.querySelectorAll(".my-t3code-pull-requests").forEach((chip) => chip.remove());
