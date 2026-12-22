@@ -5,6 +5,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, watch } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Script } from "node:vm";
@@ -101,7 +102,7 @@ function threadIdsIn(threadId) {
  * The checkout a thread works in: its worktree, or else its project's folder. A project that holds
  * several repositories shows one of them in the diff panel; `repository` is that one's name, and
  * its folder is the answer then. Read from the app's own database, read-only; the log says so at
- * startup when its layout has changed.
+ * startup when that cannot be read.
  */
 async function rootOf(threadId, repository) {
   const query = `select json_object('worktree', json_extract(t.payload_json, '$.worktreePath'), 'project', p.workspace_root, 'folders', json(p.tracked_folders_json)) from orchestration_v2_projection_threads t join projection_projects p on p.project_id = t.project_id where t.thread_id in ${threadIdsIn(threadId)} limit 1`;
@@ -383,6 +384,20 @@ app.on("exit", (code, signal) => {
 
 await send("Target.setDiscoverTargets", { discover: true });
 
-// The app's database layout is internal; a change there disables what reads it, so say so early.
-run("sqlite3", ["-readonly", DATABASE_ADDRESS, "select payload_json, project_id from orchestration_v2_projection_threads limit 0; select workspace_root, tracked_folders_json from projection_projects limit 0;"])
-  .catch((error) => log(`app database layout changed; the commit list, absolute paths, and pull requests are off: ${error.message}`));
+/**
+ * Says in the log when the app's database cannot be read. Its layout is internal, and a change
+ * there, which shows as a missing table or column, turns off what reads it. Any other failure is
+ * tried again first, as the database often cannot be opened for a moment while the app starts.
+ */
+async function checkDatabase() {
+  const query = "select payload_json, project_id from orchestration_v2_projection_threads limit 0; select title, workspace_root, tracked_folders_json from projection_projects limit 0;";
+  const off = "the commit list, absolute paths, and pull requests are off";
+  for (let tries = 1; ; tries += 1) {
+    const error = await run("sqlite3", ["-readonly", DATABASE_ADDRESS, query]).then(() => null, (failure) => failure);
+    if (!error) return;
+    if (/no such (table|column)/.test(error.message)) return log(`app database layout changed; ${off}: ${error.message}`);
+    if (tries === 10) return log(`could not read the app database; ${off}: ${error.message}`);
+    await pause(3000);
+  }
+}
+checkDatabase();
