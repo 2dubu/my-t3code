@@ -105,14 +105,16 @@ function threadIdsIn(threadId) {
  * startup when that cannot be read.
  */
 async function rootOf(threadId, repository) {
-  const query = `select json_object('worktree', json_extract(t.payload_json, '$.worktreePath'), 'project', p.workspace_root, 'folders', json(p.tracked_folders_json)) from orchestration_v2_projection_threads t join projection_projects p on p.project_id = t.project_id where t.thread_id in ${threadIdsIn(threadId)} limit 1`;
+  const query = `select json_object('worktree', json_extract(t.payload_json, '$.worktreePath'), 'title', p.title, 'project', p.workspace_root, 'folders', json(p.tracked_folders_json)) from orchestration_v2_projection_threads t join projection_projects p on p.project_id = t.project_id where t.thread_id in ${threadIdsIn(threadId)} limit 1`;
   const { stdout } = await run("sqlite3", ["-readonly", DATABASE_ADDRESS, query]);
   if (!stdout.trim()) throw new Error("no checkout for this thread");
-  const { worktree, project, folders } = JSON.parse(stdout);
+  const { worktree, title, project, folders } = JSON.parse(stdout);
   const root = worktree ?? project;
   if (typeof repository !== "string" || repository === "" || basename(root) === repository) return root;
 
   const named = (folders ?? []).filter((folder) => folder.name === repository);
+  // The panel calls the thread's own folder by the project's title, which need not be its name.
+  if (named.length === 0 && repository === title) return root;
   if (named.length !== 1) throw new Error(`${named.length} folders named ${repository} in this project`);
   // The project lists its folders where it lives; a worktree holds the same folders under its own root.
   const { path } = named[0];
@@ -224,16 +226,21 @@ async function commitsOf(root, shownBase) {
   return commits;
 }
 
-/** The pull requests the app has linked to a thread, each with the state the app last synced. */
+/**
+ * The pull requests the app has linked to a thread, each with the state the app last synced, and
+ * the title and folder name of the thread's project.
+ */
 async function pullRequestsOf(threadId) {
-  const query = `select json_extract(payload_json, '$.pullRequests') from orchestration_v2_projection_threads where thread_id in ${threadIdsIn(threadId)} limit 1`;
+  const query = `select json_object('pullRequests', json(coalesce(json_extract(t.payload_json, '$.pullRequests'), '[]')), 'title', p.title, 'root', p.workspace_root) from orchestration_v2_projection_threads t left join projection_projects p on p.project_id = t.project_id where t.thread_id in ${threadIdsIn(threadId)} limit 1`;
   const { stdout } = await run("sqlite3", ["-readonly", DATABASE_ADDRESS, query]);
-  return stdout.trim() ? JSON.parse(stdout) : [];
+  if (!stdout.trim()) return { pullRequests: [] };
+  const { pullRequests, title, root } = JSON.parse(stdout);
+  return { pullRequests, project: root ? { title, folder: basename(root) } : null };
 }
 
 /** Read-only answers for the features; nothing here runs what a request names. */
 const REQUESTS = {
-  pullRequests: async ({ threadId }) => ({ pullRequests: await pullRequestsOf(threadId) }),
+  pullRequests: ({ threadId }) => pullRequestsOf(threadId),
   root: async ({ threadId, repository }) => ({ root: await rootOf(threadId, repository) }),
   commits: async ({ threadId, repository, base }) => {
     const root = await rootOf(threadId, repository);

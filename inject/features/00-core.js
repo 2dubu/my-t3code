@@ -107,6 +107,9 @@ window.__myT3code = (() => {
     missedAt[part] = performance.now();
   };
 
+  // What the repository button reads while a turn's changes in every repository show at once.
+  const ALL_REPOSITORIES = ["모든 저장소", "All repositories"];
+
   // Menus and cards drawn by the features look like the app's own: `dropdown-glass` is the app's
   // class for a popup's background, border, and blur, and the rest repeats its menu's measures.
   const POPUP_STYLE_ID = "my-t3code-popup";
@@ -276,6 +279,12 @@ window.__myT3code = (() => {
         if (prefix) return label.slice(prefix.length);
       }
       return null;
+    },
+
+    /** `repository()`, but null while the panel shows every repository's changes at once. */
+    oneRepository() {
+      const repository = this.repository();
+      return ALL_REPOSITORIES.includes(repository) ? null : repository;
     },
 
     /** The diff panel's toolbar: the scope, the repository and branches, and the view's switches. */

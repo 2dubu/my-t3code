@@ -374,11 +374,13 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
 
   /**
    * The pull requests to show. The app keeps one the person took out of a stack as dismissed and
-   * shows it nowhere. In a project with several repositories, only those of the one the panel shows.
+   * shows it nowhere. In a project with several repositories, only those of the one the panel
+   * shows; the panel calls the thread's own by the project's title, which its folder need not share.
    */
-  const toShow = (pullRequests) => {
-    const repository = core.repository();
-    return pullRequests.filter((pullRequest) => pullRequest.source !== "stack-dismissed" && (!repository || pullRequest.repository?.split("/").at(-1) === repository));
+  const toShow = ({ pullRequests, project }) => {
+    const named = core.oneRepository();
+    const names = [named, project && named === project.title ? project.folder : null].filter(Boolean).map((name) => name.toLowerCase());
+    return pullRequests.filter(({ source, repository }) => source !== "stack-dismissed" && (names.length === 0 || names.includes(repository?.split("/").at(-1).toLowerCase())));
   };
 
   /**
@@ -444,10 +446,10 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
 
   function draw(toolbar, threadId) {
     const read = known.get(threadId);
-    const key = `${threadId}|${read?.revision ?? 0}|${core.repository() ?? ""}`;
+    const key = `${threadId}|${read?.revision ?? 0}|${core.oneRepository() ?? ""}`;
     // The app redraws the toolbar at times, which drops the chips; they are put back then.
     if (shown.toolbar === toolbar && shown.key === key && (toolbar.querySelector(".my-t3code-pull-requests") !== null) === shown.count > 0) return;
-    const pullRequests = inStackOrder(toShow(read?.pullRequests ?? []));
+    const pullRequests = inStackOrder(read ? toShow(read) : []);
     shown = { toolbar, key, count: pullRequests.length };
     hideCard();
     toolbar.querySelectorAll(".my-t3code-pull-requests").forEach((chip) => chip.remove());
@@ -462,9 +464,9 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
     if (performance.now() - (readAt.get(threadId) ?? -Infinity) < REFRESH_AFTER) return;
     readAt.set(threadId, performance.now());
     try {
-      const { pullRequests } = await core.request("pullRequests", { threadId });
-      const json = JSON.stringify(pullRequests);
-      if (known.get(threadId)?.json !== json) known.set(threadId, { pullRequests, json, revision: ++revision });
+      const answer = await core.request("pullRequests", { threadId });
+      const json = JSON.stringify(answer);
+      if (known.get(threadId)?.json !== json) known.set(threadId, { ...answer, json, revision: ++revision });
       if (core.threadId() === threadId && toolbar.isConnected) draw(toolbar, threadId);
     } catch (error) {
       core.log("pull request chip:", error.message);
