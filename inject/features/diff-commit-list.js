@@ -3,8 +3,9 @@
 // comparison target chosen there, as the app's own commit menu and file list do.
 // The launcher's injector reads them with git; choosing one picks
 // that scope in the app's own "Diff scope" menu, opened out of sight, so the app shows its diff.
-// The app lists only its latest commits there, so an older one may not be found; the log says so.
-// The app's menus are out of sight for as long as that takes, so the search gives up soon.
+// The app lists only its latest commits there, and the injector reads no more than those. One that
+// is not found there all the same is said so in the log. The app's menus are out of sight for as
+// long as that takes, so the search gives up soon.
 window.__myT3code.define("diff-commit-list", () => {
   const core = window.__myT3code;
   const STYLE_ID = "my-t3code-diff-commit-list";

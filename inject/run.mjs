@@ -180,6 +180,8 @@ async function namedBase(git, root, name) {
 
 /** The last answer for each checkout, with the branch tips and the base it was read at. */
 const commitsRead = new Map();
+/** As many as the app's own commit menu lists. An older commit could not be chosen there. */
+const COMMITS_LISTED = 100;
 
 /**
  * Commits on the current branch since it left its base, newest first, as the app's own commit
@@ -188,7 +190,7 @@ const commitsRead = new Map();
  * Without it, the base is the one the app picks by itself: the one it keeps for the branch in git
  * config, the branch it was started from, or else the default branch. None while on the base
  * itself. Without a base to compare with, such as in a repository with no remote, the latest
- * commits instead.
+ * commits instead. `truncated` says that there are more than are listed.
  */
 async function commitsOf(root, shownBase) {
   const git = (...args) => run("git", ["-C", root, ...args]).then(({ stdout }) => stdout.trim());
@@ -206,7 +208,7 @@ async function commitsOf(root, shownBase) {
   // bases it is the same list, and the git calls below are skipped.
   const tips = `${await git("rev-parse", "HEAD")} ${candidates.join(" ")} ${await git("for-each-ref", "--format=%(refname)=%(objectname)", ...candidates)}`;
   const read = commitsRead.get(root);
-  if (read?.tips === tips) return read.commits;
+  if (read?.tips === tips) return read.listed;
 
   // A base the panel shows that shares no history with the branch has no commits to list; the
   // latest commits are only for a checkout with no base at all.
@@ -214,7 +216,7 @@ async function commitsOf(root, shownBase) {
   for (const base of candidates) {
     const fork = await git("merge-base", "HEAD", base).catch(() => null);
     if (!fork) continue;
-    range = ["--max-count=200", `${fork}..HEAD`];
+    range = [`--max-count=${COMMITS_LISTED + 1}`, `${fork}..HEAD`];
     break;
   }
   const out = range ? await git("log", "--format=%H%x1f%s%x1f%an%x1f%cI", ...range) : "";
@@ -222,8 +224,9 @@ async function commitsOf(root, shownBase) {
     const [sha, subject, author, time] = line.split("\x1f");
     return { sha, subject, author, time };
   }) : [];
-  commitsRead.set(root, { tips, commits });
-  return commits;
+  const listed = { commits: commits.slice(0, COMMITS_LISTED), truncated: commits.length > COMMITS_LISTED };
+  commitsRead.set(root, { tips, listed });
+  return listed;
 }
 
 /**
@@ -244,7 +247,7 @@ const REQUESTS = {
   root: async ({ threadId, repository }) => ({ root: await rootOf(threadId, repository) }),
   commits: async ({ threadId, repository, base }) => {
     const root = await rootOf(threadId, repository);
-    return { root, commits: await commitsOf(root, base) };
+    return { root, ...(await commitsOf(root, base)) };
   },
 };
 
