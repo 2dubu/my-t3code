@@ -21,6 +21,7 @@ window.__myT3code.define("diff-commit-list", () => {
     changes: ["변경 사항", "Changes"],
     uncommitted: ["커밋되지 않음", "Uncommitted"],
     commits: ["커밋", "Commits"],
+    noCommits: ["이 브랜치에 커밋이 없습니다.", "No commits on this branch."],
   };
   const text = () =>
     core.korean()
@@ -224,6 +225,37 @@ window.__myT3code.define("diff-commit-list", () => {
   const NOT_LISTED = Symbol("not listed");
   const LISTED_WAIT = 400;
 
+  /** Escape only closes the menu that has focus, so it goes to every open one, innermost first. */
+  function closeMenus() {
+    for (const menu of [...document.querySelectorAll(APP_MENU)].reverse()) {
+      menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    }
+  }
+
+  /** The commit's item in the "Commits" submenu of the open scope menu, or `NOT_LISTED`. */
+  async function listedCommit(sha) {
+    const trigger = await wait(() => itemNamed(APP.commits));
+    trigger.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+    trigger.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+    press(trigger);
+    // The app loads its commit list when the submenu opens. Each commit's item there has the short
+    // SHA right beside it. That tells the commits from the menu's other items, and from each other:
+    // subjects can repeat, and can hold another commit's SHA.
+    const short = sha.slice(0, 7);
+    const shaBeside = (item) => item.nextElementSibling?.textContent.trim() ?? "";
+    // Once the app's commits are listed, or it says that there are none, one that is not among
+    // them will not come: the wait ends a moment later, so that the app's menus are not kept out of
+    // sight for long. The moment is for the app to read its newer list; see `choose`.
+    let listedAt = null;
+    return wait(() => {
+      const listed = menuItems().filter((item) => /^[0-9a-f]{7}$/.test(shaBeside(item)));
+      const match = listed.find((item) => shaBeside(item) === short);
+      if (match || (listed.length === 0 && !itemNamed(APP.noCommits))) return match;
+      listedAt ??= performance.now();
+      return performance.now() - listedAt > LISTED_WAIT ? NOT_LISTED : null;
+    });
+  }
+
   /** Picks a scope in the app's menu: "changes", "uncommitted", or a commit by its SHA. */
   async function choose(target) {
     const button = scopeButton();
@@ -237,33 +269,20 @@ window.__myT3code.define("diff-commit-list", () => {
         press(await wait(() => itemNamed(APP[target])));
         return;
       }
-      const trigger = await wait(() => itemNamed(APP.commits));
-      trigger.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
-      trigger.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
-      press(trigger);
-      // The app loads its commit list when the submenu opens. Each row there holds the commit's
-      // item beside its short SHA; subjects can repeat, so the SHA tells the rows apart.
-      // A row is a wrapper of its own; an item straight in the menu would match every commit there.
-      const short = target.slice(0, 7);
-      const isRow = (item) => item !== trigger && !item.parentElement.matches('[role="menu"], [role="group"]');
-      // Once the app's commits are listed, one that is not among them will not come: the wait ends
-      // a moment after the rows show, so that the app's menus are not kept out of sight for long.
-      let listedAt = null;
-      const found = await wait(() => {
-        const rows = menuItems().filter(isRow);
-        const match = rows.find((item) => item.parentElement.textContent.includes(short));
-        if (match || rows.length === 0) return match;
-        listedAt ??= performance.now();
-        return performance.now() - listedAt > LISTED_WAIT ? NOT_LISTED : null;
-      });
+      let found = await listedCommit(target);
+      if (found === NOT_LISTED) {
+        // The submenu shows the list it had when it opened and reads the newer one for the next
+        // time, so a commit made since then is there once the menu is opened again.
+        closeMenus();
+        await wait(() => document.querySelector(APP_MENU) === null);
+        press(button);
+        found = await listedCommit(target);
+      }
       if (found === NOT_LISTED) throw new Error("not among the commits the app lists");
       press(found);
     } catch (error) {
       core.log("commit list: could not choose", target, error.message);
-      // Escape only closes the menu that has focus, so it goes to every open one, innermost first.
-      for (const menu of [...document.querySelectorAll(APP_MENU)].reverse()) {
-        menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      }
+      closeMenus();
     } finally {
       // A closing menu hands the focus back to the scope button, which then shows a focus ring
       // although the person never touched it.
