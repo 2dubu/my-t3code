@@ -472,6 +472,16 @@ window.__myT3code.define("diff-commit-list", () => {
     });
   }
 
+  // A change that comes too soon after the last read may be the last one for a while, such as the
+  // commit that ends a turn, so the list is looked at once more when it may be read again.
+  let refreshTimer = 0;
+  const scanAfter = (delay) => {
+    refreshTimer ||= setTimeout(() => {
+      refreshTimer = 0;
+      scan();
+    }, delay);
+  };
+
   function ensure(aside, threadId) {
     const key = shownKey(threadId);
     let section = aside.querySelector(".my-t3code-commits");
@@ -479,7 +489,9 @@ window.__myT3code.define("diff-commit-list", () => {
       markCurrent(section);
       // A new comparison target is another list, which does not wait for the next refresh.
       const rebased = section.dataset.base !== (baseOf(key) ?? "");
-      if (rebased || performance.now() - (filledAt.get(section) ?? 0) > REFRESH_AFTER) fill(section, threadId);
+      const left = filledAt.get(section) + REFRESH_AFTER - performance.now();
+      if (rebased || left <= 0) fill(section, threadId);
+      else scanAfter(left);
       return;
     }
 
@@ -526,6 +538,7 @@ window.__myT3code.define("diff-commit-list", () => {
 
   return () => {
     disposed = true;
+    clearTimeout(refreshTimer);
     stopWatching();
     style.remove();
     document.body.removeAttribute(core.SILENT_MENU_ATTRIBUTE);

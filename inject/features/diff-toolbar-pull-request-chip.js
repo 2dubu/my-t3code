@@ -457,11 +457,22 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
     else if (pullRequests.length > 1) toolbar.append(chipForAll(pullRequests));
   }
 
+  // A change that comes too soon after the last read may be the last one for a while, so the pull
+  // requests are looked at once more when they may be read again.
+  let refreshTimer = 0;
+  const scanAfter = (delay) => {
+    refreshTimer ||= setTimeout(() => {
+      refreshTimer = 0;
+      scan();
+    }, delay);
+  };
+
   async function ensure(toolbar) {
     const threadId = core.threadId();
     if (!threadId) return;
     draw(toolbar, threadId);
-    if (performance.now() - (readAt.get(threadId) ?? -Infinity) < REFRESH_AFTER) return;
+    const left = (readAt.get(threadId) ?? -Infinity) + REFRESH_AFTER - performance.now();
+    if (left > 0) return scanAfter(left);
     readAt.set(threadId, performance.now());
     try {
       const answer = await core.request("pullRequests", { threadId });
@@ -483,6 +494,7 @@ window.__myT3code.define("diff-toolbar-pull-request-chip", () => {
   scan();
 
   return () => {
+    clearTimeout(refreshTimer);
     stopWatching();
     hideCard();
     style.remove();
